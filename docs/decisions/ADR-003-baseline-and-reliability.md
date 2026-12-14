@@ -1,0 +1,33 @@
+# ADR 0003: Each promotion is compared with the same hours in the 4 weeks before, and weak comparisons are marked unreliable in the table
+
+**Status:** accepted, 14 December 2026.
+
+## Context
+
+Nana's question is whether promotions bring in more than they cost. A promotion's own totals cannot answer that: a two-hour sale on a Friday evening has to be compared with what that category normally does on a Friday evening. Sales vary by hour of day and day of week, so the comparison has to match both.
+
+Three things can make a comparison wrong:
+
+- The comparison period contains another promotion, so the lift partly includes a promotion (the learning path warns about exactly this).
+- The comparison period is not ordinary: 12 and 13 July 2025 have almost no activity because of the platform switch (data_findings.md, finding 9).
+- The numbers are too small: with a few orders, one order more or less moves the lift by tens of per cent.
+
+## Decision
+
+- **Baseline:** the same hours, on the same weekday, in each of the 4 weeks before the promotion, for the same category (the whole store for Black Friday). The baseline is the average of the usable weeks.
+- **A baseline week is left out** if any of its hours is before the history starts (1 October 2024), on 12 or 13 July 2025, or inside another promotion covering the same products.
+- **Lift** = promotion ÷ average baseline week − 1, for views, orders and revenue.
+- **Reliable** is false, with the reason written in `reliability_note`, when fewer than 2 baseline weeks are usable, or the promotion or an average baseline week has fewer than 30 orders.
+
+## Alternatives considered
+
+- **The whole day before the promotion.** Rejected: a different weekday, and a full day against a two-hour window measures time of day rather than the promotion.
+- **The average of all non-promotion hours.** Rejected: an evening sale compared with an average that includes 4 a.m. looks enormously successful.
+- **The same hours one week before only.** Rejected: one week is easily disturbed (a public holiday, a payday). Four weeks smooth that; more than four starts reaching into a different season.
+- **Report every lift and leave it to the reader.** Rejected: the past review flagged low-count results that were not marked unreliable in the table itself. A reader of the table should not need the ADR to know which numbers to trust.
+
+## Consequences
+
+- Every lift compares like with like, and no lift contains another promotion.
+- Costs: promotions early in the history have fewer usable weeks (the first, FS2410A, has none) and are marked unreliable however large they are. Black Fridays lose weeks to flash sales on the same Fridays (BLACKFRI25 kept 2 of 4 on dev). The 30-order threshold is a judgement, not a statistical test.
+- **If this is wrong:** if the 4 weeks before were unusual (for example, the run-up to Christmas), lifts in late December are overstated or understated, and nothing in the table shows it. The thresholds and the number of weeks are constants at the top of `build_promo_performance.py`; changing them and rebuilding the table takes under a minute.

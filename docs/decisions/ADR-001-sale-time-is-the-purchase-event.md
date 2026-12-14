@@ -1,0 +1,29 @@
+# ADR 0001: A sale belongs to the time of its purchase event, not its order time
+
+**Status:** accepted, 14 December 2026.
+
+## Context
+
+A promotion is a window of time: a flash sale lasts two hours, Black Friday 24. To say what a promotion did, every sale has to be placed inside or outside a window. Each sale has two times:
+
+- `event_ts` on the purchase event in the clickstream: when the shopper pressed buy.
+- `order_ts` on the order line: when the order system recorded the order.
+
+On both platforms the order time comes 5 seconds to 61 minutes after the purchase, 13.0 minutes on average on the old platform and 16.8 on the new one (data_findings.md, finding 5). Adwoa's script uses `order_ts`.
+
+On the dev copy, every order line has a matching purchase event and every purchase event has an order line (`reconcile`, purchases_without_order = 0 and orders_without_purchase = 0).
+
+## Decision
+
+`build_promo_performance` places each order in the hour of its earliest purchase event. An order with no purchase event falls back to its order time, so no order is dropped if the clickstream is ever incomplete.
+
+## Alternatives considered
+
+- **Order time (`order_ts`), as Adwoa does.** Simpler: no join to the clickstream. Rejected because, for a two-hour sale, a purchase in the last hour has a good chance of being recorded after the window closes. That moves real promotion sales out of the promotion and into the following ordinary hours, understating the promotion and inflating the hours after it.
+- **Order time minus the average delay.** Rejected: the delay ranges from seconds to an hour, so subtracting an average moves some orders the wrong way. It replaces a known error with an invented one.
+
+## Consequences
+
+- Promotion results include purchases made inside the window, whenever the order system caught up.
+- Costs: one more join between 5 million order lines and the purchase events, which adds time to the report stage; and the report now depends on the clickstream being complete. If purchase events were lost for a period, those orders would fall back to order time and be placed up to an hour late without any warning.
+- **If this is wrong** (for example, Finance defines a sale by when the order was recorded), promotion revenue would not match Finance's figures for the same window. The change is one line in `hourly_orders()`, and the table is rebuilt in under a minute, so the cost of reversing it is small.

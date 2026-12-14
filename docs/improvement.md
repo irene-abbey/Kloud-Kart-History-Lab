@@ -1,0 +1,29 @@
+# Improvement beyond the brief: nothing half-written, and a clean-up tool for stopped runs
+
+## The problem
+
+The brief asks for curated tables and for a recovery when a job is stopped part way through a write. Two gaps remained after the pipeline met the brief.
+
+1. **One table could be seen half-replaced.** Each load stage replaced its rejected rows in two steps: delete the old ones, then add the new ones. Each step was its own commit. A run stopped between the two left `rejected_rows` with a source's rows missing, and anyone reading it in that moment saw a half-written result. The reconciliation (raw = curated + rejected) would have looked broken when nothing was actually lost.
+2. **A stopped write leaves files behind, and the standard tool refuses to remove them.** When Spark is stopped mid-write, the Parquet files it already wrote stay in the table's folder. No table version refers to them, so no reader sees them, but they take space and confuse anyone listing the folder. Iceberg's `remove_orphan_files` procedure refuses to touch files less than 24 hours old, to protect writes still in progress. So in the hour after a failure, when the on-call person needs it, the standard tool cannot help.
+
+## What I changed
+
+1. **Every replacement is now one commit.** `rejected_rows` is now split by source and month, and `tables.replace_rejected()` replaces a source's rows (or one month of them) with a single `overwrite` of exactly that part of the table. Every write in the pipeline is now a single commit: readers see the old version or the new one, never a mix.
+2. **`work/jobs/remove_orphan_files.py`.** It compares the Parquet files on disk with every file any table version still refers to, and lists the difference with its size. It deletes them only when run with `--delete`. In place of the 24-hour wait, the protection is a rule in the runbook (section 7): run it only when `pgrep -f spark-submit` shows no run in progress.
+
+## Evidence
+
+- After the change, a full dev run and a full history run passed `reconcile`, with `rejected_rows` rebuilt under its new split: 650,896 rows on the full history, exactly orders + events + corrections rejected.
+- On a healthy table the tool finds nothing: `lake.kloudkart.events: 0 files (0.0 MB) that no snapshot refers to.`
+- The drill of a job stopped mid-write is the real test: the runbook uses the table's own history to show whether the stopped write committed, and this tool for the clean-up.
+
+## What it costs
+
+- `rejected_rows` has more, smaller partitions (one per source and month). It is a small table read only when investigating, so this does not matter in practice.
+- The clean-up tool's safety depends on the person following the runbook. Run while a job is writing, it could delete files that job is about to commit. Iceberg's 24-hour rule exists to prevent exactly that; this tool trades it for speed, and says so.
+- The tool reads the table's folder from the local disk, so it works only for this lab's local warehouse, not for a warehouse on cloud storage.
+
+## What I would do next
+
+Give `dev` its own namespace (for example `lake.kloudkart_dev`). Today a practice run on the small copy replaces the full-history tables Adwoa queries; the runbook warns about it, but a warning is weaker than making it impossible.

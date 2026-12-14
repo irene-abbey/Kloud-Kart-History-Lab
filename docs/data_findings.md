@@ -130,10 +130,14 @@ Every count below comes from the full two-year history generated for cohort `coh
 
 ## Row reconciliation
 
-*To complete once the pipeline writes the curated tables. Expected treatment from the findings above:*
+From the full-history pipeline run `20261214T145519Z` (14 December 2026), checked by the `reconcile` stage: every raw row is either in a curated table or in `rejected_rows` with its reason.
 
-- **Orders:** 5,310,290 raw rows, minus 220,811 superseded November rows (finding 1), gives 5,089,479 curated order lines.
-- **Old events:** 35,338,244 raw rows, minus 113 outside the history period (finding 10), gives 35,338,131 curated events.
-- **New events:** 72,585,144 raw rows, minus 429,495 repeated copies (finding 3), minus the events after 30 September 2026 that are not already counted as repeats (at most 470, finding 10).
-- **Corrections:** 1,891 rows: 1,884 applied, 2 duplicates removed (finding 12), 5 rejected (finding 11).
-- **Every rejected row** is stored with its reason, so raw = curated + rejected for every source.
+- **Orders:** 5,310,290 raw rows = 5,089,479 curated order lines + 220,811 rejected. All 220,811 rejected are November 2025's first export, superseded by the later export (finding 1). The curated count is exactly the one predicted before the pipeline was built.
+- **Events:** 107,923,388 raw rows = 107,493,310 curated events + 430,078 rejected.
+  - 429,495 rejected as repeated copies (finding 3).
+  - 583 rejected as outside the history period: 113 old-platform events on 30 September 2024 and 470 new-platform events on 1 October 2026 (finding 10). None of them was also a repeat, so the two reasons add up exactly.
+  - Old platform: 35,338,244 − 113 = 35,338,131 curated. New platform: 72,585,144 − 429,495 − 470 = 72,155,179 curated. Together, 107,493,310.
+  - The generator reported 107,493,893 events; the curated table holds exactly that number minus the 583 outside the period.
+- **Corrections:** 1,891 rows = 1,884 applied + 7 rejected: 5 refunds whose order ids don't exist (finding 11) and 2 copies of corrections listed twice (finding 12). No promotion line is left with a 0.00 discount (finding 4).
+- **`rejected_rows` holds 650,896 rows:** 220,811 + 430,078 + 7.
+- **Orders and the clickstream agree:** every purchase event has a matching order line, and every order has a purchase event.

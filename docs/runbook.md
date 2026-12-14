@@ -51,7 +51,12 @@ The prompt must end in `~/work/jobs$`. Then one of:
 - **Restart from a failed stage:** `spark-submit run_pipeline.py --dataset history --from-stage load_events`
 - **Practice on the small copy:** add `--dataset dev` instead of `history`.
 
-How long a healthy run takes is in `work/runtime_report.md`. As a guide, the whole dev copy takes about 4 minutes.
+**Warning: `dev` and `history` write to the same tables.** A dev run replaces the history results that Adwoa queries. After any dev run, finish with a full history run (`spark-submit run_pipeline.py --dataset history`) before anyone uses the tables again.
+
+How long a healthy run takes, measured on 14 December 2026 (more runs and tuning are in `docs/runtime_report.md`):
+
+- **Whole history, all stages:** about 23 minutes. Per stage: `load_reference` 5 s, `load_order_lines` 1 min 15 s, `apply_corrections` 25 s, `load_events` 16 min, `reconcile` 3 min 30 s, `build_promo_performance` 1 min 40 s, `maintain_tables` 20 s.
+- **Dev copy, all stages:** about 4 minutes.
 
 ## 4. Check that it worked
 
@@ -75,10 +80,12 @@ spark-submit /tmp/check_log.py
 
 The `reconcile` row's counts must show every `repeated_`, `unknown_` and `zero_discount` count as 0, and `order_lines_plus_rejected` equal to `raw_orders`, `events_plus_rejected` equal to `raw_events`.
 
+On the full history, a correct run gives: order lines 5,089,479 loaded and 220,811 rejected; events 107,493,310 loaded and 430,078 rejected; corrections 1,884 applied and 7 rejected; 74 promotions. If the raw exports have not changed, any other number means something is wrong: do not let anyone use the tables, and go to section 7.
+
 ## 5. Healthy, stuck or dead
 
 - **Healthy:** the terminal prints a `Stage ... succeeded` line as each stage ends, and the Spark UI (http://localhost:4040, Jobs tab) shows tasks finishing. `docker stats` (in a second PowerShell window) shows the spark container using CPU.
-- **Stuck:** no new `Stage` line for more than twice that stage's normal time (runtime report), the Spark UI shows the same tasks with no progress, and `docker stats` shows CPU near 0%. Stop it (section 6), then restart from that stage.
+- **Stuck:** no new `Stage` line for more than twice that stage's normal time (section 3), the Spark UI shows the same tasks with no progress, and `docker stats` shows CPU near 0%. Stop it (section 6), then restart from that stage.
 - **Dead:** the terminal is back at the prompt with no `finished` line, or the run log's last run has a stage that is missing, `failed` or `not run`. Go to section 7.
 - **Killed for memory:** `echo $?` prints `137`. The container ran out of its 6 GB. Restart from the stage that died; if it dies again at the same place, do not retry a third time: record it and tell the owner.
 

@@ -27,6 +27,10 @@ TABLES = [
     settings.RUN_LOG_TABLE,
 ]
 SNAPSHOT_RETENTION_DAYS = 30
+# Only files below this size are combined. Files of several MB already read quickly, and
+# merging them would rewrite millions of rows every run for little gain (tuning step 1,
+# docs/runtime_report.md, where this cost 36 s on 1,197 event files).
+SMALL_FILE_BYTES = 4 * 1024 * 1024
 SNAPSHOTS_TO_KEEP = 10
 
 CATALOG = settings.NAMESPACE.split(".")[0]
@@ -49,7 +53,10 @@ def run(spark, dataset: str) -> dict:
     for table in TABLES:
         rows_before, files_before = row_count(spark, table), data_files(spark, table)
 
-        spark.sql(f"CALL {CATALOG}.system.rewrite_data_files(table => '{table}')")
+        spark.sql(
+            f"CALL {CATALOG}.system.rewrite_data_files(table => '{table}', "
+            f"options => map('min-file-size-bytes', '{SMALL_FILE_BYTES}'))"
+        )
         expired = spark.sql(
             f"CALL {CATALOG}.system.expire_snapshots(table => '{table}', "
             f"older_than => TIMESTAMP '{expire_before}', retain_last => {SNAPSHOTS_TO_KEEP})"

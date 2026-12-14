@@ -11,6 +11,8 @@ Raw rows are counted from the files' own metadata (Parquet footers), so recounti
 
 import argparse
 
+import pyarrow.parquet as pq
+
 from pyspark.sql import functions as F
 
 import load_events
@@ -22,13 +24,15 @@ import settings
 FREE_ITEM_CODE = "FREEGIFT"
 
 
-def raw_parquet_rows(spark, folder: str, versions: dict) -> int:
-    """Count the rows in every Parquet file under a folder, each version with its own schema."""
-    groups = schemas.group_files_by_version(schemas.parquet_files(folder), versions)
-    return sum(
-        spark.read.schema(schemas.spark_schema(versions[version])).parquet(*files).count()
-        for version, files in groups.items()
-    )
+def raw_parquet_rows(folder: str, versions: dict) -> int:
+    """Count the rows in every Parquet file under a folder, from each file's footer.
+
+    Every file is first checked against the schema contract. The footer stores the
+    row count, so nothing else in the file is read.
+    """
+    files = schemas.parquet_files(folder)
+    schemas.group_files_by_version(files, versions)
+    return sum(pq.read_metadata(path).num_rows for path in files)
 
 
 def rejected_rows(spark, source: str) -> int:
@@ -52,9 +56,9 @@ def run(spark, dataset: str) -> dict:
             failures.append(f"{name} is {actual}, expected {expected}")
 
     # 1. Every raw row is either in a curated table or in rejected_rows.
-    raw_orders = raw_parquet_rows(spark, f"{base}/orders", schemas.ORDER_VERSIONS)
+    raw_orders = raw_parquet_rows(f"{base}/orders", schemas.ORDER_VERSIONS)
     raw_events = raw_parquet_rows(
-        spark, f"{base}/clickstream", {**schemas.OLD_EVENT_VERSIONS, **schemas.NEW_EVENT_VERSIONS}
+        f"{base}/clickstream", {**schemas.OLD_EVENT_VERSIONS, **schemas.NEW_EVENT_VERSIONS}
     )
     counts["raw_orders"], counts["raw_events"] = raw_orders, raw_events
     must_equal("order_lines_plus_rejected", orders.count() + rejected_rows(spark, "orders"), raw_orders)

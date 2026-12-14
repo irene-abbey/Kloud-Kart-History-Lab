@@ -1,0 +1,37 @@
+# ADR 0005: Finance's corrections are applied with a MERGE, after removing copies and refusing refunds
+
+**Status:** accepted, 14 December 2026.
+
+## Context
+
+Finance supplied 1,891 corrections (data_findings.md, findings 4, 11 and 12):
+
+- 1,886 correct the discount on app orders in flash sale FS2603A, which were recorded as 0.00. They cover 1,884 order lines, because 2 lines are listed twice with identical values.
+- 5 are customer complaint refunds whose order ids (11 characters) match no order line; every real order id has 10.
+
+Without the corrections, FS2603A's revenue is overstated by the missing discounts: the exact disagreement between Marketing and Finance that Nana has to settle. The corrected and uncorrected figures both need to be available.
+
+## Decision
+
+`apply_corrections` runs after the order lines are loaded, on every run:
+
+1. Each correction is checked: keys present, discount not negative, the order line exists, the reason is the promotion discount reason, the line has a promo code, and the discount is not larger than the line's value. A failure is stored in `rejected_rows` with its reason.
+2. One correction per order line: identical copies keep one; copies that disagree are all rejected, since there is no way to tell which is right.
+3. The rest are applied with one `MERGE INTO order_lines ... WHEN MATCHED THEN UPDATE SET discount_ghs = ...`.
+4. The job checks that every applied correction now shows in `order_lines`.
+
+The values before the correction stay readable through the table's history (`VERSION AS OF`) for 30 days.
+
+## Alternatives considered
+
+- **Correct the raw data, then reload.** Rejected: the raw exports are read-only evidence; changing them destroys the record of what the order system actually said.
+- **Apply corrections only in the report** (join them in `build_promo_performance`). Rejected: then `order_lines` disagrees with the report, and anyone querying it directly gets the uncorrected discount.
+- **Keep a separate corrected column** (`discount_ghs` and `corrected_discount_ghs`). Considered seriously: the before and after would be visible in every row for ever. Rejected for now because every query would have to remember which column to use; the table history keeps the before and after instead. If Finance needs the original permanently, this is the change to make.
+- **Apply refunds as discounts.** Rejected: a refund after a complaint is not a missing promotion discount; it would wrongly reduce a promotion's revenue. And they match no order.
+
+## Consequences
+
+- `order_lines` holds Finance's discounts; FS2603A's revenue is net of its real discounts.
+- Rerunning gives the same result: the MERGE sets a value, it never adds to one. After a one-month reload of order lines, this stage puts the corrections back.
+- Costs: the original discount is only readable for as long as table history is kept (30 days, `maintain_tables.py`). The 5 refunds are not applied anywhere; they are listed for Finance.
+- **If this is wrong** (Finance meant the copies to be applied twice, or a refund to reduce revenue), FS2603A's revenue is off by the amount of those few rows. Every refused correction is in `rejected_rows` with its reason, so the effect can be measured and changed without guessing.

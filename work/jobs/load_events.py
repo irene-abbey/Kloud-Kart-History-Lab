@@ -13,6 +13,7 @@ check are stored in rejected_rows with the reason, so every raw row is accounted
 """
 
 import argparse
+import os
 
 from pyspark.sql import DataFrame, Window, functions as F
 from pyspark.sql.types import DateType, IntegerType
@@ -75,7 +76,9 @@ def read_platform(spark, base: str, version: str, files: list, month: str = None
         spark.read
         .schema(read_schema)
         .option("basePath", f"{base}/clickstream")  # turns the folder names into columns
-        .parquet(*files)
+        # The folders, not the 9,199 file paths: listing a few hundred folders takes seconds,
+        # checking each file path took 37 s (docs/runtime_report.md, tuning step 2).
+        .parquet(*sorted({os.path.dirname(path) for path in files}))
         .withColumn("folder_date", folder_date(version))
     )
     if month:
@@ -99,6 +102,11 @@ def read_events(spark, base: str, month: str = None) -> DataFrame:
     """Check every clickstream file against the two platform schemas, then read and combine them."""
     versions = {**schemas.OLD_EVENT_VERSIONS, **schemas.NEW_EVENT_VERSIONS}
     groups = schemas.group_files_by_version(schemas.parquet_files(f"{base}/clickstream"), versions)
+    # Each platform is read by folder, so a folder must hold one platform's files only.
+    folders = {version: {os.path.dirname(path) for path in files} for version, files in groups.items()}
+    shared = set.intersection(*folders.values()) if len(folders) > 1 else set()
+    if shared:
+        raise schemas.SchemaContractError(f"Folders hold files from both platforms: {sorted(shared)[:5]}.")
     parts = [read_platform(spark, base, version, files, month) for version, files in groups.items()]
     combined = parts[0]
     for part in parts[1:]:
@@ -170,18 +178,22 @@ def build(spark, base: str, month: str = None):
     if month:
         rows = rows.filter(F.col("record_month") == month)
     raw_count = count_raw(rows, month)
-    rows = curated_values(rows).withColumn("reason", reject_reason())
-
-    passed = rows.filter(F.col("reason").isNull())
-    failed = rows.filter(F.col("reason").isNotNull())
 
     # Repeats are rare (finding 3), so only events whose id appears more than once go
-    # through the window; the rest are kept as they are, without a full shuffle.
+    # through the window; the rest are kept as they are, without a full shuffle. The ids
+    # are found from the raw rows, so Spark reads only the event_id column for this step
+    # (docs/runtime_report.md, tuning step 2). A copy that fails a check is rejected for
+    # that reason below, and the window only ranks the copies that passed.
     repeated_ids = (
-        passed.groupBy("event_id").count().filter(F.col("count") > 1)
+        rows.filter(F.col("event_id").isNotNull())
+        .groupBy("event_id").count().filter(F.col("count") > 1)
         .select("event_id", F.lit(True).alias("repeated"))
         .persist()
     )
+
+    rows = curated_values(rows).withColumn("reason", reject_reason())
+    passed = rows.filter(F.col("reason").isNull())
+    failed = rows.filter(F.col("reason").isNotNull())
     flagged = passed.join(F.broadcast(repeated_ids), "event_id", "left")
     single = flagged.filter(F.col("repeated").isNull())
     # Keep the first delivery of each repeated event: the earliest folder, then the file name.
