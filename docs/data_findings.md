@@ -111,6 +111,13 @@ Every count below comes from the full two-year history generated for cohort `coh
 - **Effect if uncaught:** any measure built on event prices would be 100 times too large after the switch. Revenue comes from the orders, so Nana's revenue figures are not affected directly.
 - **Fix:** divide `price_pesewas` by 100.
 
+### 15. Monthly exports do not end exactly at midnight
+
+- **What:** for the orders of May 2025 to March 2026 (export dates 2025-06-02 to 2026-04-02), each export also holds orders placed up to about one hour after midnight on the first day of the next month (for example, the October 2025 export ends at 2025-11-01 00:20:22). Every other export ends before midnight. No order line appears in two neighbouring exports, so nothing is double counted at these edges.
+- **How found:** the first and last `order_ts` of each `export_date` in the loaded order lines table, after the order lines job ran on the dev sample. On dev, 2 November order lines sit in the October export, and 1 order line dated 1 December sits in both November exports.
+- **Effect if uncaught:** a job that rebuilds one month by reading only that month's export folder would miss the orders placed just after midnight on the 1st, and would wrongly include the first hour of the next month.
+- **Fix:** decide the month from `order_ts`, not from the export folder, and read every export when rebuilding one month. The order lines job already does both.
+
 ## What looked wrong but isn't
 
 - **`FREEGIFT` is not in the promotion calendar.** All 11,637 order lines with a promo code missing from the calendar use `FREEGIFT`. They are free items at 0.00 price and 0.00 discount, used throughout the two years. They change no revenue or discount totals. They are not flash sale results, and are left out of item counts.

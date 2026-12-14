@@ -1,0 +1,77 @@
+"""Definitions of the curated tables, and the shared way of recording rejected rows.
+
+Every curated table is created here, with its columns, types and partitioning,
+so its shape is written in one place. Jobs call ensure_tables() before writing.
+"""
+
+from pyspark.sql import DataFrame, functions as F
+
+import settings
+
+# Order lines, split into one folder per month of order_ts, so a single month can
+# be rewritten without touching the others.
+ORDER_LINES_DDL = f"""
+CREATE TABLE IF NOT EXISTS {settings.ORDER_LINES_TABLE} (
+    order_id        STRING,
+    line_no         INT,
+    customer_id     BIGINT,
+    product_id      INT,
+    quantity        INT,
+    unit_price_ghs  DECIMAL(12, 2),
+    discount_ghs    DECIMAL(12, 2),
+    promo_code      STRING,
+    order_ts        TIMESTAMP,
+    channel         STRING,
+    city            STRING,
+    status          STRING,
+    exported_at     TIMESTAMP,
+    export_date     DATE
+)
+USING iceberg
+PARTITIONED BY (months(order_ts))
+"""
+
+# Every raw row a job leaves out, with the reason, so raw = curated + rejected.
+# record holds the original row as JSON; record_month is the month of the row's
+# own date, or 'unknown' when the date itself is missing.
+REJECTED_ROWS_DDL = f"""
+CREATE TABLE IF NOT EXISTS {settings.REJECTED_ROWS_TABLE} (
+    source        STRING,
+    record_month  STRING,
+    reason        STRING,
+    record        STRING,
+    rejected_at   TIMESTAMP
+)
+USING iceberg
+PARTITIONED BY (source)
+"""
+
+TABLE_DDLS = [ORDER_LINES_DDL, REJECTED_ROWS_DDL]
+
+
+def ensure_tables(spark) -> None:
+    """Create any curated table that doesn't exist yet. Existing tables are left as they are."""
+    for ddl in TABLE_DDLS:
+        spark.sql(ddl)
+
+
+def replace_rejected(spark, rejected: DataFrame, source: str, month: str = None) -> int:
+    """Replace one source's rejected rows (for one month, or all) with a new set.
+
+    rejected must have the columns record_month, reason and record. Returns the
+    number of rows written.
+    """
+    scope = f"source = '{source}'" + (f" AND record_month = '{month}'" if month else "")
+    spark.sql(f"DELETE FROM {settings.REJECTED_ROWS_TABLE} WHERE {scope}")
+    rows = (
+        rejected
+        .select(
+            F.lit(source).alias("source"),
+            "record_month",
+            "reason",
+            "record",
+            F.current_timestamp().alias("rejected_at"),
+        )
+    )
+    rows.writeTo(settings.REJECTED_ROWS_TABLE).append()
+    return rejected.count()

@@ -1,0 +1,63 @@
+"""Shared settings for every Kloud Kart job.
+
+One place for the data paths, the table names, the history period and the
+Spark session, so no job repeats them.
+"""
+
+import re
+
+from pyspark.sql import SparkSession
+
+# Raw exports written by generate_history.py. Read-only: never change, move or
+# delete anything under here.
+DATA_ROOT = "/home/jovyan/data"
+DATASETS = ("dev", "history")
+
+# Curated tables live in the Iceberg catalog "lake" (set up in spark-defaults.conf).
+NAMESPACE = "lake.kloudkart"
+PRODUCTS_TABLE = f"{NAMESPACE}.products"
+PROMOTIONS_TABLE = f"{NAMESPACE}.promotions"
+ORDER_LINES_TABLE = f"{NAMESPACE}.order_lines"
+EVENTS_TABLE = f"{NAMESPACE}.events"
+REJECTED_ROWS_TABLE = f"{NAMESPACE}.rejected_rows"
+PROMO_PERFORMANCE_TABLE = f"{NAMESPACE}.promo_performance"
+RUN_LOG_TABLE = f"{NAMESPACE}.run_log"
+
+# The history period Nana asked about: from HISTORY_START (included) up to
+# HISTORY_END (not included). Events outside it are rejected (data_findings.md, finding 10).
+HISTORY_START = "2024-10-01"
+HISTORY_END = "2026-10-01"
+
+# Every source uses the same clock, UTC, which is also Ghana time (data_findings.md,
+# what looked wrong but isn't). Set explicitly so results don't depend on the machine.
+SESSION_TIME_ZONE = "UTC"
+
+
+def source_path(dataset: str) -> str:
+    """Return the folder of one generated dataset, or stop if the name is unknown."""
+    if dataset not in DATASETS:
+        raise ValueError(f"Unknown dataset '{dataset}'. Use one of: {', '.join(DATASETS)}.")
+    return f"{DATA_ROOT}/{dataset}"
+
+
+def check_month(month: str) -> str:
+    """Return a month like 2025-11 unchanged, or stop if it isn't a month inside the history."""
+    if not re.fullmatch(r"\d{4}-\d{2}", month) or not 1 <= int(month[5:]) <= 12:
+        raise ValueError(f"Month '{month}' must look like 2025-11.")
+    if not HISTORY_START[:7] <= month < HISTORY_END[:7]:
+        raise ValueError(f"Month {month} is outside the history ({HISTORY_START} to {HISTORY_END}, not included).")
+    return month
+
+
+def get_spark(app_name: str) -> SparkSession:
+    """Start (or reuse) the Spark session and make sure the namespace exists."""
+    spark = (
+        SparkSession.builder
+        .appName(app_name)
+        .config("spark.sql.session.timeZone", SESSION_TIME_ZONE)
+        .getOrCreate()
+    )
+    # Show only warnings and errors, so each job's own messages stay readable.
+    spark.sparkContext.setLogLevel("WARN")
+    spark.sql(f"CREATE NAMESPACE IF NOT EXISTS {NAMESPACE}")
+    return spark
