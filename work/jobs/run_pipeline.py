@@ -23,6 +23,7 @@ import build_promo_performance
 import load_events
 import load_order_lines
 import load_reference
+import maintain_tables
 import reconcile
 import settings
 import tables
@@ -32,6 +33,7 @@ import tables
 # Corrections always run in full after the order lines, so a one-month rerun of the
 # order lines gets its corrections back. Reconcile always checks the whole of every table, and the
 # promotion report is always rebuilt in full, because a baseline reaches back 4 weeks.
+# Maintenance runs last, so it can never hold up the numbers.
 STAGES = [
     ("load_reference", load_reference.run, False),
     ("load_order_lines", load_order_lines.run, True),
@@ -39,6 +41,7 @@ STAGES = [
     ("load_events", load_events.run, True),
     ("reconcile", reconcile.run, False),
     ("build_promo_performance", build_promo_performance.run, False),
+    ("maintain_tables", maintain_tables.run, False),
 ]
 STAGE_NAMES = [name for name, _, _ in STAGES]
 

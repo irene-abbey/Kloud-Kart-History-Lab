@@ -55,7 +55,8 @@ PARTITIONED BY (months(event_ts))
 
 # Every raw row a job leaves out, with the reason, so raw = curated + rejected.
 # record holds the original row as JSON; record_month is the month of the row's
-# own date, or 'unknown' when the date itself is missing.
+# own date, or 'unknown' when the date itself is missing. Split by source and month,
+# so replacing one source's rows (or one month of them) is a single atomic commit.
 REJECTED_ROWS_DDL = f"""
 CREATE TABLE IF NOT EXISTS {settings.REJECTED_ROWS_TABLE} (
     source        STRING,
@@ -65,7 +66,7 @@ CREATE TABLE IF NOT EXISTS {settings.REJECTED_ROWS_TABLE} (
     rejected_at   TIMESTAMP
 )
 USING iceberg
-PARTITIONED BY (source)
+PARTITIONED BY (source, record_month)
 """
 
 # One row per stage per pipeline run: what ran, on what, how long it took, its row
@@ -99,20 +100,19 @@ def ensure_tables(spark) -> None:
 def replace_rejected(spark, rejected: DataFrame, source: str, month: str = None) -> int:
     """Replace one source's rejected rows (for one month, or all) with a new set.
 
+    One overwrite, so readers see the old set or the new one, never a half-replaced table.
     rejected must have the columns record_month, reason and record. Returns the
     number of rows written.
     """
-    scope = f"source = '{source}'" + (f" AND record_month = '{month}'" if month else "")
-    spark.sql(f"DELETE FROM {settings.REJECTED_ROWS_TABLE} WHERE {scope}")
-    rows = (
-        rejected
-        .select(
-            F.lit(source).alias("source"),
-            "record_month",
-            "reason",
-            "record",
-            F.current_timestamp().alias("rejected_at"),
-        )
+    scope = F.col("source") == source
+    if month:
+        scope = scope & (F.col("record_month") == month)
+    rows = rejected.select(
+        F.lit(source).alias("source"),
+        "record_month",
+        "reason",
+        "record",
+        F.current_timestamp().alias("rejected_at"),
     )
-    rows.writeTo(settings.REJECTED_ROWS_TABLE).append()
+    rows.writeTo(settings.REJECTED_ROWS_TABLE).overwrite(scope)
     return rejected.count()

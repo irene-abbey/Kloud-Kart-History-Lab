@@ -1,0 +1,174 @@
+# Runbook: Kloud Kart history pipeline
+
+For whoever is on call. You do not need to have read the code. Follow the steps in order, and type the commands exactly as written.
+
+Owner: Irene Djagbley Abbey (DE-NSP Group 3). Written before the drills, on 14 December 2026.
+
+## 1. What this pipeline does, in one paragraph
+
+It reads two years of Kloud Kart's raw exports (orders, two clickstream platforms, products, promotions and Finance's corrections), cleans them, and writes curated Iceberg tables that the analyst Adwoa queries. The last table, `promo_performance`, has one row per promotion with its results, its baseline and its lift. Seven stages run in this fixed order, from one script, `run_pipeline.py`:
+
+1. `load_reference`: products and promotions.
+2. `load_order_lines`: order exports into `order_lines`.
+3. `apply_corrections`: Finance's discount corrections, applied to `order_lines`.
+4. `load_events`: both clickstream platforms into `events`.
+5. `reconcile`: checks every table adds up. If it fails, nothing after it runs.
+6. `build_promo_performance`: the promotion report.
+7. `maintain_tables`: combines small files and forgets old table versions. Changes no rows.
+
+Every stage replaces what it wrote before. Running a stage twice gives the same result as running it once; it never adds rows twice.
+
+## 2. Where things are
+
+- **Code:** `work/jobs/` in the repo, which is `/home/jovyan/work/jobs` inside the container.
+- **Raw exports (read-only, never change, move or delete anything here):** `/home/jovyan/data/history` (full) and `/home/jovyan/data/dev` (2% copy).
+- **Curated tables:** Iceberg catalog `lake`, namespace `kloudkart`, stored in `/home/jovyan/lake/warehouse`.
+- **Run log:** table `lake.kloudkart.run_log`, one row per stage per run.
+- **Rows left out, with the reason:** table `lake.kloudkart.rejected_rows`.
+- **Spark UI while a run is going:** http://localhost:4040. After a run: start the history server (section 9) and open http://localhost:18080.
+
+## 3. Start a run
+
+From PowerShell, in the repo folder:
+
+```
+docker compose ps
+```
+
+The `spark` service must say running. If not: `docker compose up -d`, and wait until it does.
+
+Open a shell in the container and go to the jobs folder:
+
+```
+docker compose exec spark bash
+cd ~/work/jobs
+```
+
+The prompt must end in `~/work/jobs$`. Then one of:
+
+- **Whole history, all months:** `spark-submit run_pipeline.py --dataset history`
+- **One month only** (for example after a month is exported again): `spark-submit run_pipeline.py --dataset history --month 2025-11`
+- **Restart from a failed stage:** `spark-submit run_pipeline.py --dataset history --from-stage load_events`
+- **Practice on the small copy:** add `--dataset dev` instead of `history`.
+
+How long a healthy run takes is in `work/runtime_report.md`. As a guide, the whole dev copy takes about 4 minutes.
+
+## 4. Check that it worked
+
+A run worked only when all three of these are true:
+
+1. The last line printed is `Run <run_id> finished: every stage succeeded.`
+2. `echo $?`, typed straight after the run and before anything else, prints `0`. Pressing Ctrl+C first changes this number, so type it immediately.
+3. The run log shows every stage as `succeeded`:
+
+```
+cat > /tmp/check_log.py <<'EOF'
+import sys
+sys.path.insert(0, "/home/jovyan/work/jobs")
+import settings
+spark = settings.get_spark("check_log")
+spark.sql(f"SELECT run_id, stage_no, stage, status, ROUND(seconds) AS seconds, counts, error FROM {settings.RUN_LOG_TABLE} ORDER BY run_id DESC, stage_no LIMIT 14").show(truncate=False)
+spark.stop()
+EOF
+spark-submit /tmp/check_log.py
+```
+
+The `reconcile` row's counts must show every `repeated_`, `unknown_` and `zero_discount` count as 0, and `order_lines_plus_rejected` equal to `raw_orders`, `events_plus_rejected` equal to `raw_events`.
+
+## 5. Healthy, stuck or dead
+
+- **Healthy:** the terminal prints a `Stage ... succeeded` line as each stage ends, and the Spark UI (http://localhost:4040, Jobs tab) shows tasks finishing. `docker stats` (in a second PowerShell window) shows the spark container using CPU.
+- **Stuck:** no new `Stage` line for more than twice that stage's normal time (runtime report), the Spark UI shows the same tasks with no progress, and `docker stats` shows CPU near 0%. Stop it (section 6), then restart from that stage.
+- **Dead:** the terminal is back at the prompt with no `finished` line, or the run log's last run has a stage that is missing, `failed` or `not run`. Go to section 7.
+- **Killed for memory:** `echo $?` prints `137`. The container ran out of its 6 GB. Restart from the stage that died; if it dies again at the same place, do not retry a third time: record it and tell the owner.
+
+## 6. Stop a run safely
+
+- In the terminal running it, press **Ctrl+C once** and wait for the prompt.
+- If it does not stop within a minute, from PowerShell: `docker compose exec spark pkill -f run_pipeline.py`
+- Then check nothing is still running: `docker compose exec spark pgrep -f spark-submit` prints nothing.
+
+Stopping mid-write is safe for the curated tables. Each table changes in one commit: until the commit, readers see the previous version; after it, the new one. A stop part way through a write leaves the table exactly as it was before that write, plus some unused files on disk (section 7, step 5).
+
+**Never** run `docker compose down -v`. It deletes the raw exports and every curated table. `docker compose down` without `-v` is safe.
+
+## 7. Recover after a failed or stopped run
+
+1. **Find where it stopped.** Run the run log check (section 4). The stage marked `failed` has its reason in `error`. If the run was killed, the stage it was in has no row at all for that run: the stage after the last `succeeded` is the one that was running.
+2. **Read the reason, and fix the cause first** (section 8 lists every message the pipeline gives). Restarting without fixing the cause gives the same failure.
+3. **See what state the tables were left in.** For the table the stage writes (section 1), list its history:
+
+```
+cat > /tmp/table_history.py <<'EOF'
+import sys
+sys.path.insert(0, "/home/jovyan/work/jobs")
+import settings
+spark = settings.get_spark("table_history")
+table = f"{settings.NAMESPACE}.{sys.argv[1]}"
+spark.sql(f"SELECT h.made_current_at, h.snapshot_id, s.operation, s.summary['added-records'] AS added, s.summary['deleted-records'] AS deleted, s.summary['total-records'] AS total FROM {table}.history h JOIN {table}.snapshots s USING (snapshot_id) ORDER BY h.made_current_at").show(50, truncate=False)
+spark.stop()
+EOF
+spark-submit /tmp/table_history.py order_lines
+```
+
+   Compare the last `made_current_at` with the time the failed run started (its `run_id` is its start time in UTC). If the last commit is older than the run, the stopped write never committed: nobody could have seen a half-written result, and the table is as it was before the run. If there is a commit during the run, that stage finished its write before it stopped.
+4. **Restart from the failed stage:** `spark-submit run_pipeline.py --dataset history --from-stage <stage>`. Every stage replaces what it wrote, so rerunning a stage whose write did finish is also safe. Then check the run as in section 4. `reconcile` must pass.
+5. **Clean up what the stopped run left on disk.** Only when no run is in progress (section 6, last check). First list, then delete:
+
+```
+spark-submit remove_orphan_files.py --table events
+spark-submit remove_orphan_files.py --table events --delete
+```
+
+   These are files no table version refers to, so deleting them changes no rows. Do it for the table the stopped stage was writing.
+
+## 8. What each message means and what to do
+
+- **`Schema contract failed for <file>`** (any load stage): a raw file's columns or types match no known version. The message lists the differences. Do not change the raw file. If the new layout is expected (the source system changed), add it as a new version in `schemas.py` once its meaning is confirmed, then restart from that stage. Until then the pipeline must stay stopped: running on would produce wrong numbers silently.
+- **`Missing file` / `No Parquet files found under`**: the export is missing or the `--dataset` is wrong. Check the path in the message.
+- **`<n> events arrived in a folder outside their month's reading window`** (`load_events`): some events were delivered more than `MAX_FOLDER_LAG_DAYS` days late. Raise that number in `settings.py` above the lateness reported, then restart from `load_events`.
+- **`No ... passed the checks ... Stopped before writing`**: every row was rejected, so nothing was written. Look at `rejected_rows` for that source to see the reason; usually the wrong month or dataset.
+- **`... don't reconcile`** (a load stage) or **`Reconciliation failed: ...`** (`reconcile`): the counts don't add up. The message names each check that failed. Do not build the report. Restart from the earliest load stage named; if it fails again, stop and tell the owner.
+- **`Only <n> of <m> corrections show in order_lines after the MERGE`**: restart from `apply_corrections`.
+- **`<table> had <n> rows before maintenance and <m> after`**: stop. Roll the table back to its snapshot from before maintenance (section 10) and tell the owner.
+
+## 9. Look at a finished run in the Spark UI
+
+From PowerShell: `docker compose --profile history up -d spark-history`, then open http://localhost:18080. Each run is listed by its application name (`run_pipeline`) and start time.
+
+## 10. Roll a table back to an earlier version
+
+Every change to a curated table is kept as a snapshot for 30 days (at least the last 10).
+
+**Safe to roll back when:** a stage wrote wrong data and you have a snapshot from before it, and no run is in progress.
+**Not safe when:** a run is in progress; or the snapshot you want is from before a later correct change you still need (rolling back undoes every change after it, including corrections); or the table is `rejected_rows` or `run_log` alone without the table it belongs to (they must match their curated table). In those cases, rerun the stage instead: it rebuilds the table correctly.
+
+1. List the table's snapshots with `/tmp/table_history.py` (section 7, step 3) and choose the `snapshot_id` from just before the bad change.
+2. Check what it holds before using it, for example: `SELECT COUNT(*) FROM lake.kloudkart.order_lines VERSION AS OF <snapshot_id>`.
+3. Roll back:
+
+```
+cat > /tmp/rollback.py <<'EOF'
+import sys
+sys.path.insert(0, "/home/jovyan/work/jobs")
+import settings
+spark = settings.get_spark("rollback")
+table, snapshot = f"{settings.NAMESPACE}.{sys.argv[1]}", sys.argv[2]
+spark.sql(f"CALL lake.system.rollback_to_snapshot('{table}', {snapshot})").show(truncate=False)
+spark.stop()
+EOF
+spark-submit /tmp/rollback.py order_lines <snapshot_id>
+```
+
+4. Restart the pipeline from the stage after the one that wrote that table, so everything built on it is rebuilt, and check as in section 4.
+
+## 11. Read a table as it was before a change
+
+Without changing anything: `SELECT ... FROM lake.kloudkart.order_lines VERSION AS OF <snapshot_id>` or `... TIMESTAMP AS OF '2026-12-14 13:56:00'`. This is how to show the discounts before and after Finance's corrections.
+
+## 12. Never
+
+- `docker compose down -v`.
+- Change, move or delete anything under `/home/jovyan/data`.
+- Delete files in `/home/jovyan/lake/warehouse` by hand. Use `remove_orphan_files.py`, and only as in section 7.
+- Commit `.env` or any CSV to the repo.
