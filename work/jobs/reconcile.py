@@ -1,0 +1,118 @@
+"""Check the curated tables together, after every load and correction, before any report is built.
+
+Two kinds of checks:
+- Must hold: if any fails, the stage fails and the pipeline stops, so no report is built
+  on data that doesn't add up. Every failed check is listed, not only the first.
+- Reported: numbers worth knowing that don't stop the pipeline (for example, purchases
+  with no matching order line). They go into the run log with the other counts.
+Raw rows are counted from the files' own metadata (Parquet footers), so recounting
+100 million events takes seconds, not a full read.
+"""
+
+import argparse
+
+from pyspark.sql import functions as F
+
+import load_events
+import schemas
+import settings
+
+# Free items: a promo code that is not in the calendar and has a 0.00 discount by design
+# (data_findings.md, what looked wrong but isn't).
+FREE_ITEM_CODE = "FREEGIFT"
+
+
+def raw_parquet_rows(spark, folder: str, versions: dict) -> int:
+    """Count the rows in every Parquet file under a folder, each version with its own schema."""
+    groups = schemas.group_files_by_version(schemas.parquet_files(folder), versions)
+    return sum(
+        spark.read.schema(schemas.spark_schema(versions[version])).parquet(*files).count()
+        for version, files in groups.items()
+    )
+
+
+def rejected_rows(spark, source: str) -> int:
+    return spark.table(settings.REJECTED_ROWS_TABLE).filter(F.col("source") == source).count()
+
+
+def run(spark, dataset: str) -> dict:
+    """Run every check. Returns the counts for the run log, or stops if a must-hold check fails."""
+    base = settings.source_path(dataset)
+    orders = spark.table(settings.ORDER_LINES_TABLE)
+    events = spark.table(settings.EVENTS_TABLE)
+    products = spark.table(settings.PRODUCTS_TABLE)
+    promotions = spark.table(settings.PROMOTIONS_TABLE)
+
+    counts = {}
+    failures = []
+
+    def must_equal(name, actual, expected):
+        counts[name] = actual
+        if actual != expected:
+            failures.append(f"{name} is {actual}, expected {expected}")
+
+    # 1. Every raw row is either in a curated table or in rejected_rows.
+    raw_orders = raw_parquet_rows(spark, f"{base}/orders", schemas.ORDER_VERSIONS)
+    raw_events = raw_parquet_rows(
+        spark, f"{base}/clickstream", {**schemas.OLD_EVENT_VERSIONS, **schemas.NEW_EVENT_VERSIONS}
+    )
+    counts["raw_orders"], counts["raw_events"] = raw_orders, raw_events
+    must_equal("order_lines_plus_rejected", orders.count() + rejected_rows(spark, "orders"), raw_orders)
+    must_equal("events_plus_rejected", events.count() + rejected_rows(spark, "events"), raw_events)
+
+    # 2. Corrections: every one is either visible in order_lines or rejected.
+    corrections = spark.read.option("header", True).schema(schemas.spark_schema(schemas.CORRECTION_COLUMNS)).csv(
+        f"{base}/corrections/finance_corrections.csv"
+    )
+    applied = (
+        corrections.dropDuplicates(["order_id", "line_no", "correct_discount_ghs"])
+        .join(orders, ["order_id", "line_no"])
+        .filter(F.col("discount_ghs") == F.col("correct_discount_ghs"))
+        .count()
+    )
+    counts["raw_corrections"] = corrections.count()
+    must_equal("corrections_applied_plus_rejected", applied + rejected_rows(spark, "corrections"), counts["raw_corrections"])
+
+    # 3. Keys are unique.
+    must_equal("repeated_order_line_keys", orders.count() - orders.select("order_id", "line_no").distinct().count(), 0)
+    must_equal("repeated_event_ids", events.count() - events.select("event_id").distinct().count(), 0)
+
+    # 4. Order lines refer to things that exist.
+    must_equal("order_lines_unknown_product", orders.join(products, "product_id", "left_anti").count(), 0)
+    must_equal(
+        "order_lines_unknown_promo_code",
+        orders.filter(F.col("promo_code").isNotNull() & (F.col("promo_code") != FREE_ITEM_CODE))
+        .join(promotions, "promo_code", "left_anti").count(),
+        0,
+    )
+
+    # 5. No promotion line is left with a 0.00 discount (finding 4).
+    must_equal(
+        "promo_lines_zero_discount",
+        orders.filter(
+            F.col("promo_code").isNotNull() & (F.col("promo_code") != FREE_ITEM_CODE) & (F.col("discount_ghs") == 0)
+        ).count(),
+        0,
+    )
+
+    # 6. Reported only: purchases and orders that don't meet. A purchase event without an
+    # order line, or an order without a purchase event, is worth knowing but not wrong by itself.
+    purchase = load_events.EVENT_TYPE_NAMES["purchase"]
+    purchases = events.filter(F.col("event_type") == purchase).select("order_id").distinct()
+    order_ids = orders.select("order_id").distinct()
+    counts["purchases_without_order"] = purchases.join(order_ids, "order_id", "left_anti").count()
+    counts["orders_without_purchase"] = order_ids.join(purchases, "order_id", "left_anti").count()
+
+    if failures:
+        raise ValueError("Reconciliation failed: " + "; ".join(failures) + ".")
+    return counts
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Check the curated tables against the raw files and each other.")
+    parser.add_argument("--dataset", choices=settings.DATASETS, default="history")
+    args = parser.parse_args()
+
+    spark = settings.get_spark("reconcile")
+    print("reconcile finished:", run(spark, args.dataset))
+    spark.stop()

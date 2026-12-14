@@ -22,18 +22,20 @@ import apply_corrections
 import load_events
 import load_order_lines
 import load_reference
+import reconcile
 import settings
 import tables
 
 # (stage name, function, whether it can process a single month).
 # Reference tables are small and have no months, so they are always loaded in full.
 # Corrections always run in full after the order lines, so a one-month rerun of the
-# order lines gets its corrections back.
+# order lines gets its corrections back. Reconcile always checks the whole of every table.
 STAGES = [
     ("load_reference", load_reference.run, False),
     ("load_order_lines", load_order_lines.run, True),
     ("apply_corrections", apply_corrections.run, False),
     ("load_events", load_events.run, True),
+    ("reconcile", reconcile.run, False),
 ]
 STAGE_NAMES = [name for name, _, _ in STAGES]
 
