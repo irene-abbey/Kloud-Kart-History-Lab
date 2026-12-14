@@ -28,6 +28,14 @@ RUN_LOG_TABLE = f"{NAMESPACE}.run_log"
 HISTORY_START = "2024-10-01"
 HISTORY_END = "2026-10-01"
 
+# The most days between an event's own date and the folder it was delivered in.
+# Old platform folders are monthly and hold events from up to a few days before
+# their month; new platform folders are daily and hold events up to 6 days old on
+# the dev sample (re-sent batches, data_findings.md, finding 3). A one-month
+# rerun reads folders up to this many days after the month ends. The full load
+# checks every event against this limit and stops if one is later.
+MAX_FOLDER_LAG_DAYS = 7
+
 # Every source uses the same clock, UTC, which is also Ghana time (data_findings.md,
 # what looked wrong but isn't). Set explicitly so results don't depend on the machine.
 SESSION_TIME_ZONE = "UTC"

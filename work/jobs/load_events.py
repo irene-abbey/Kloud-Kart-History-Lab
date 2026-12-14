@@ -1,0 +1,255 @@
+"""Load both storefront platforms' clickstream into the curated events table.
+
+Fixes from data_findings.md:
+- finding 2: the platforms name events differently; both are mapped to one set of names.
+- finding 3: the new platform re-sent batches; one row is kept per event_id and the
+  later copies are recorded as rejected.
+- finding 8: guests are empty on the old platform and 0 on the new one; both become empty.
+- finding 10: events outside the history period are rejected.
+- finding 14: old prices are cedis (double), new prices are pesewas; both become cedis
+  with 2 decimal places.
+Events are dated by event_ts, never by the folder they arrived in. Rows that fail a
+check are stored in rejected_rows with the reason, so every raw row is accounted for.
+"""
+
+import argparse
+
+from pyspark.sql import DataFrame, Window, functions as F
+from pyspark.sql.types import DateType, IntegerType
+
+import schemas
+import settings
+import tables
+
+SOURCE = "events"
+
+# Raw event name on either platform -> curated name. The only place names are mapped.
+EVENT_TYPE_NAMES = {
+    "page_view": "view",
+    "view": "view",
+    "cart_add": "add_to_cart",
+    "add_to_cart": "add_to_cart",
+    "search": "search",
+    "purchase": "purchase",
+    "wishlist": "wishlist",
+}
+
+# Each platform's raw columns, its folder columns, and its label in the curated table.
+# Old folders are year=YYYY/month=MM; new folders are ingest_date=YYYY-MM-DD.
+PLATFORMS = {
+    "old_platform": {
+        "label": "old",
+        "columns": schemas.OLD_EVENT_VERSIONS["old_platform"],
+        "folder_columns": [("year", IntegerType()), ("month", IntegerType())],
+    },
+    "new_platform": {
+        "label": "new",
+        "columns": schemas.NEW_EVENT_VERSIONS["new_platform"],
+        "folder_columns": [("ingest_date", DateType())],
+    },
+}
+
+COLUMNS = [
+    "event_id", "session_id", "customer_id", "product_id", "event_type", "event_ts",
+    "price_ghs", "device", "city", "referrer", "order_id", "platform", "app_version",
+]
+
+
+def folder_date(version: str):
+    """The date of the folder a row came from: the first of the month (old) or the ingest day (new)."""
+    if version == "old_platform":
+        return F.make_date("year", "month", F.lit(1))
+    return F.col("ingest_date")
+
+
+def read_platform(spark, base: str, version: str, files: list, month: str = None) -> DataFrame:
+    """Read one platform's files with its own schema, keeping the raw row as JSON for rejected rows.
+
+    For a one-month run, only the folders that can hold that month's events are read:
+    from the first day of the month to MAX_FOLDER_LAG_DAYS after its last day.
+    """
+    platform = PLATFORMS[version]
+    raw_names = [name for name, _, _ in platform["columns"]]
+    read_schema = schemas.spark_schema(platform["columns"] + [(n, t, None) for n, t in platform["folder_columns"]])
+    rows = (
+        spark.read
+        .schema(read_schema)
+        .option("basePath", f"{base}/clickstream")  # turns the folder names into columns
+        .parquet(*files)
+        .withColumn("folder_date", folder_date(version))
+    )
+    if month:
+        month_start = F.to_date(F.lit(f"{month}-01"))
+        rows = rows.filter(
+            F.col("folder_date").between(month_start, F.date_add(F.last_day(month_start), settings.MAX_FOLDER_LAG_DAYS))
+        )
+    return (
+        rows
+        .withColumn("source_file", F.col("_metadata.file_path"))
+        # Empty fields are kept in the JSON, so the record shows the raw row exactly.
+        .withColumn("record", F.to_json(F.struct(*raw_names), {"ignoreNullFields": "false"}))
+        .withColumn("platform", F.lit(platform["label"]))
+        # Old times have no time zone; the session clock is UTC, so the wall-clock time is kept.
+        .withColumn("event_ts", F.col("event_ts").cast("timestamp"))
+        .drop(*[name for name, _ in platform["folder_columns"]])
+    )
+
+
+def read_events(spark, base: str, month: str = None) -> DataFrame:
+    """Check every clickstream file against the two platform schemas, then read and combine them."""
+    versions = {**schemas.OLD_EVENT_VERSIONS, **schemas.NEW_EVENT_VERSIONS}
+    groups = schemas.group_files_by_version(schemas.parquet_files(f"{base}/clickstream"), versions)
+    parts = [read_platform(spark, base, version, files, month) for version, files in groups.items()]
+    combined = parts[0]
+    for part in parts[1:]:
+        combined = combined.unionByName(part, allowMissingColumns=True)
+    for column in ("price_ghs", "price_pesewas", "app_version"):  # only one platform has each
+        if column not in combined.columns:
+            combined = combined.withColumn(column, F.lit(None))
+    return combined.withColumn("record_month", F.coalesce(F.date_format("event_ts", "yyyy-MM"), F.lit("unknown")))
+
+
+def curated_values(rows: DataFrame) -> DataFrame:
+    """Add the curated event name, price in cedis and customer id, next to the raw columns."""
+    names = F.create_map(*[F.lit(part) for pair in EVENT_TYPE_NAMES.items() for part in pair])
+    return (
+        rows
+        .withColumn("curated_type", names[F.col("event_type")])
+        .withColumn(
+            "curated_price",
+            F.coalesce(
+                F.round("price_ghs", 2).cast(schemas.MONEY),
+                (F.col("price_pesewas").cast("decimal(18, 0)") / 100).cast(schemas.MONEY),
+            ),
+        )
+        # 0 marks a guest on the new platform; empty marks a guest on the old one.
+        .withColumn("curated_customer", F.when(F.col("customer_id") != 0, F.col("customer_id")))
+    )
+
+
+def reject_reason():
+    """The first check a row fails, or null when it passes them all."""
+    in_history = (F.col("event_ts") >= F.lit(settings.HISTORY_START).cast("timestamp")) & (
+        F.col("event_ts") < F.lit(settings.HISTORY_END).cast("timestamp")
+    )
+    return (
+        F.when(F.col("event_id").isNull(), "missing event_id")
+        .when(F.col("event_ts").isNull() | ~in_history, "event time missing or outside the history period")
+        .when(F.col("curated_type").isNull(), "unknown event type")
+        .when(
+            (F.col("curated_price").isNull() & (F.col("curated_type") != "search")) | (F.col("curated_price") < 0),
+            "price missing on a non-search event, or negative",
+        )
+    )
+
+
+def count_raw(rows: DataFrame, month: str = None) -> int:
+    """Count the raw rows, and on a full load check that every event sits within
+    MAX_FOLDER_LAG_DAYS of its month, so one-month reruns read every folder they need."""
+    if month:
+        return rows.count()
+    month_start = F.trunc("event_ts", "month")
+    too_late = (F.col("folder_date") < month_start) | (
+        F.col("folder_date") > F.date_add(F.last_day("event_ts"), settings.MAX_FOLDER_LAG_DAYS)
+    )
+    result = rows.agg(
+        F.count("*").alias("raw"),
+        F.sum(F.when(F.col("event_ts").isNotNull() & too_late, 1).otherwise(0)).alias("outside_lag"),
+    ).first()
+    if result["outside_lag"]:
+        raise ValueError(
+            f"{result['outside_lag']} events arrived in a folder outside their month's reading window. "
+            "A one-month rerun would miss them. Raise MAX_FOLDER_LAG_DAYS in settings.py and rerun."
+        )
+    return result["raw"]
+
+
+def build(spark, base: str, month: str = None):
+    """Return (clean events, rejected rows, raw row count) for all months or one month."""
+    rows = read_events(spark, base, month)
+    if month:
+        rows = rows.filter(F.col("record_month") == month)
+    raw_count = count_raw(rows, month)
+    rows = curated_values(rows).withColumn("reason", reject_reason())
+
+    passed = rows.filter(F.col("reason").isNull())
+    failed = rows.filter(F.col("reason").isNotNull())
+
+    # Repeats are rare (finding 3), so only events whose id appears more than once go
+    # through the window; the rest are kept as they are, without a full shuffle.
+    repeated_ids = (
+        passed.groupBy("event_id").count().filter(F.col("count") > 1)
+        .select("event_id", F.lit(True).alias("repeated"))
+        .persist()
+    )
+    flagged = passed.join(F.broadcast(repeated_ids), "event_id", "left")
+    single = flagged.filter(F.col("repeated").isNull())
+    # Keep the first delivery of each repeated event: the earliest folder, then the file name.
+    first_delivery = Window.partitionBy("event_id").orderBy("folder_date", "source_file")
+    ranked = flagged.filter(F.col("repeated")).withColumn("delivery", F.row_number().over(first_delivery))
+    kept = single.unionByName(ranked.filter(F.col("delivery") == 1).drop("delivery"))
+    superseded = (
+        ranked.filter(F.col("delivery") > 1)
+        .withColumn("reason", F.lit("repeated copy of an event already kept (same event_id)"))
+    )
+
+    clean = kept.select(
+        "event_id", "session_id",
+        F.col("curated_customer").alias("customer_id"),
+        "product_id",
+        F.col("curated_type").alias("event_type"),
+        "event_ts",
+        F.col("curated_price").alias("price_ghs"),
+        "device", "city", "referrer", "order_id", "platform", "app_version",
+    )
+    rejected = failed.select("record_month", "reason", "record").unionByName(
+        superseded.select("record_month", "reason", "record")
+    )
+    return clean, rejected, raw_count, repeated_ids
+
+
+def count_loaded(spark, month: str = None) -> int:
+    """Count the events in the table for the run's scope, from the table itself.
+
+    Counting the written table avoids keeping 100 million rows in memory just to count them.
+    """
+    scope = ""
+    if month:
+        scope = f" WHERE date_format(event_ts, 'yyyy-MM') = '{month}'"
+    return spark.sql(f"SELECT COUNT(*) AS n FROM {settings.EVENTS_TABLE}{scope}").first()["n"]
+
+
+def run(spark, dataset: str, month: str = None) -> dict:
+    """Load events for all months, or replace one month. Returns the counts for the run log."""
+    base = settings.source_path(dataset)
+    if month:
+        settings.check_month(month)
+    tables.ensure_tables(spark)
+
+    clean, rejected, raw_count, repeated_ids = build(spark, base, month)
+    rejected = rejected.persist()
+    rejected_count = rejected.count()
+    if rejected_count == raw_count:
+        raise ValueError(f"No events passed the checks for {month or 'the whole history'}. Stopped before writing.")
+
+    # Replaces only the months present in clean, so a one-month run leaves the others alone.
+    clean.writeTo(settings.EVENTS_TABLE).overwritePartitions()
+    tables.replace_rejected(spark, rejected, SOURCE, month)
+    counts = {"raw": raw_count, "loaded": count_loaded(spark, month), "rejected": rejected_count}
+    rejected.unpersist()
+    repeated_ids.unpersist()
+
+    if counts["raw"] != counts["loaded"] + counts["rejected"]:
+        raise ValueError(f"Events don't reconcile: {counts}.")
+    return counts
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Load both platforms' clickstream into the lake.")
+    parser.add_argument("--dataset", choices=settings.DATASETS, default="history")
+    parser.add_argument("--month", help="Reprocess one month only, for example 2025-11.")
+    args = parser.parse_args()
+
+    spark = settings.get_spark("load_events")
+    print("load_events finished:", run(spark, args.dataset, args.month))
+    spark.stop()

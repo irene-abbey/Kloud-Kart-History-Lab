@@ -31,6 +31,28 @@ USING iceberg
 PARTITIONED BY (months(order_ts))
 """
 
+# Clickstream events from both storefront platforms, with one set of event names,
+# prices in cedis and guests marked the same way. Split by month of event_ts.
+EVENTS_DDL = f"""
+CREATE TABLE IF NOT EXISTS {settings.EVENTS_TABLE} (
+    event_id     STRING,
+    session_id   STRING,
+    customer_id  BIGINT,
+    product_id   INT,
+    event_type   STRING,
+    event_ts     TIMESTAMP,
+    price_ghs    DECIMAL(12, 2),
+    device       STRING,
+    city         STRING,
+    referrer     STRING,
+    order_id     STRING,
+    platform     STRING,
+    app_version  STRING
+)
+USING iceberg
+PARTITIONED BY (months(event_ts))
+"""
+
 # Every raw row a job leaves out, with the reason, so raw = curated + rejected.
 # record holds the original row as JSON; record_month is the month of the row's
 # own date, or 'unknown' when the date itself is missing.
@@ -46,7 +68,7 @@ USING iceberg
 PARTITIONED BY (source)
 """
 
-TABLE_DDLS = [ORDER_LINES_DDL, REJECTED_ROWS_DDL]
+TABLE_DDLS = [ORDER_LINES_DDL, EVENTS_DDL, REJECTED_ROWS_DDL]
 
 
 def ensure_tables(spark) -> None:
