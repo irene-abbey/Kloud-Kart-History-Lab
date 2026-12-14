@@ -1,0 +1,109 @@
+"""Run the Kloud Kart pipeline: every stage in order, from one place.
+
+The stage order is written only here, in STAGES. Each stage's result is written
+to the run_log table as soon as it finishes, so a run that stops midway still
+shows what completed. If a stage fails, the later stages are marked as not run,
+and the pipeline exits with an error code. Every stage replaces what it wrote
+before, so a failed run can be rerun from the start, or from the failed stage
+with --from-stage.
+
+Usage:
+    spark-submit run_pipeline.py --dataset dev
+    spark-submit run_pipeline.py --dataset history --month 2025-11
+    spark-submit run_pipeline.py --dataset history --from-stage load_events
+"""
+
+import argparse
+import sys
+import traceback
+from datetime import datetime, timezone
+
+import apply_corrections
+import load_events
+import load_order_lines
+import load_reference
+import settings
+import tables
+
+# (stage name, function, whether it can process a single month).
+# Reference tables are small and have no months, so they are always loaded in full.
+# Corrections always run in full after the order lines, so a one-month rerun of the
+# order lines gets its corrections back.
+STAGES = [
+    ("load_reference", load_reference.run, False),
+    ("load_order_lines", load_order_lines.run, True),
+    ("apply_corrections", apply_corrections.run, False),
+    ("load_events", load_events.run, True),
+]
+STAGE_NAMES = [name for name, _, _ in STAGES]
+
+
+def log_stage(spark, run_id, stage_no, stage, dataset, month, status, started, finished=None, counts=None, error=None):
+    """Append one stage's result to the run log."""
+    row = [(
+        run_id, stage_no, stage, dataset, month, status, started, finished,
+        (finished - started).total_seconds() if finished else None,
+        counts, error,
+    )]
+    spark.createDataFrame(row, spark.table(settings.RUN_LOG_TABLE).schema).writeTo(settings.RUN_LOG_TABLE).append()
+
+
+def short_error(error: Exception) -> str:
+    """The error type and its first lines, without the Java stack trace, for the run log."""
+    lines = [line.strip() for line in str(error).splitlines()]
+    skip = ("at ", "...", "Suppressed:")
+    message = " ".join(line for line in lines if line and not line.startswith(skip))
+    return f"{type(error).__name__}: {message}"[:500]
+
+
+def run(spark, dataset: str, month: str = None, from_stage: str = None) -> bool:
+    """Run the stages in order. Returns True if every stage that ran succeeded."""
+    settings.source_path(dataset)  # stops early on an unknown dataset
+    if month:
+        settings.check_month(month)
+    tables.ensure_tables(spark)
+
+    run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    first = STAGE_NAMES.index(from_stage) if from_stage else 0
+    print(f"Run {run_id}: dataset {dataset}, {f'month {month}' if month else 'all months'}, "
+          f"stages {', '.join(STAGE_NAMES[first:])}")
+
+    for stage_no, (stage, job, monthly) in enumerate(STAGES, start=1):
+        now = datetime.now(timezone.utc)
+        if stage_no <= first:
+            log_stage(spark, run_id, stage_no, stage, dataset, month, "skipped (--from-stage)", now)
+            continue
+
+        try:
+            counts = job(spark, dataset, month) if monthly else job(spark, dataset)
+        except Exception as error:  # any failure stops the run; the reason goes in the log
+            traceback.print_exc()
+            finished = datetime.now(timezone.utc)
+            message = short_error(error)
+            log_stage(spark, run_id, stage_no, stage, dataset, month, "failed", now, finished, error=message)
+            for later_no, (later, _, _) in enumerate(STAGES[stage_no:], start=stage_no + 1):
+                log_stage(spark, run_id, later_no, later, dataset, month, "not run (earlier stage failed)", now)
+            print(f"Stage {stage} failed after {(finished - now).total_seconds():.0f}s. Later stages not run. "
+                  f"Fix the cause, then rerun with --from-stage {stage}.")
+            return False
+
+        finished = datetime.now(timezone.utc)
+        log_stage(spark, run_id, stage_no, stage, dataset, month, "succeeded", now, finished,
+                  counts={k: int(v) for k, v in counts.items()})
+        print(f"Stage {stage} succeeded in {(finished - now).total_seconds():.0f}s: {counts}")
+
+    print(f"Run {run_id} finished: every stage succeeded.")
+    return True
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Run the Kloud Kart pipeline.")
+    parser.add_argument("--dataset", choices=settings.DATASETS, default="history")
+    parser.add_argument("--month", help="Reprocess one month only, for example 2025-11.")
+    parser.add_argument("--from-stage", choices=STAGE_NAMES, help="Start from this stage, after fixing a failure.")
+    args = parser.parse_args()
+
+    spark = settings.get_spark("run_pipeline")
+    succeeded = run(spark, args.dataset, args.month, args.from_stage)
+    spark.stop()
+    sys.exit(0 if succeeded else 1)

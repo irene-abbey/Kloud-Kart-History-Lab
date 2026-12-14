@@ -68,7 +68,26 @@ USING iceberg
 PARTITIONED BY (source)
 """
 
-TABLE_DDLS = [ORDER_LINES_DDL, EVENTS_DDL, REJECTED_ROWS_DDL]
+# One row per stage per pipeline run: what ran, on what, how long it took, its row
+# counts, and the error if it failed. Written by run_pipeline.py after each stage.
+RUN_LOG_DDL = f"""
+CREATE TABLE IF NOT EXISTS {settings.RUN_LOG_TABLE} (
+    run_id       STRING,
+    stage_no     INT,
+    stage        STRING,
+    dataset      STRING,
+    month        STRING,
+    status       STRING,
+    started_at   TIMESTAMP,
+    finished_at  TIMESTAMP,
+    seconds      DOUBLE,
+    counts       MAP<STRING, BIGINT>,
+    error        STRING
+)
+USING iceberg
+"""
+
+TABLE_DDLS = [ORDER_LINES_DDL, EVENTS_DDL, REJECTED_ROWS_DDL, RUN_LOG_DDL]
 
 
 def ensure_tables(spark) -> None:

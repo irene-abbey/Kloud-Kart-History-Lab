@@ -1,0 +1,144 @@
+"""Apply Finance's discount corrections to the curated order_lines table.
+
+Fixes from data_findings.md:
+- finding 4: one flash sale's app orders recorded a 0.00 discount; Finance's promo
+  corrections set the right discount with a MERGE. The values before the change stay
+  readable through the table's history (Iceberg snapshots).
+- finding 12: two corrections are listed twice; one copy is applied, the other rejected.
+- finding 11: refund corrections point to order lines that don't exist, and a refund is
+  not a promotion discount; they are rejected with the reason and listed for Finance.
+Every correction is either applied or stored in rejected_rows with the reason.
+Rerunning gives the same result: each correction sets a value, it never adds to one.
+"""
+
+import argparse
+
+from pyspark.sql import DataFrame, Window, functions as F
+
+import schemas
+import settings
+import tables
+
+SOURCE = "corrections"
+# The only reason that describes a missing promotion discount (finding 4).
+PROMO_CORRECTION_REASON = "promo discount not recorded on app orders"
+KEYS = ["order_id", "line_no"]
+
+
+def read_corrections(spark, base: str) -> DataFrame:
+    """Check and read Finance's list, keeping each raw row as JSON for rejected rows."""
+    path = f"{base}/corrections/finance_corrections.csv"
+    schemas.check_csv_header(path, schemas.CORRECTION_COLUMNS)
+    raw = (
+        spark.read
+        .option("header", True)
+        .option("mode", "FAILFAST")  # stop on any value that doesn't fit its column type
+        .schema(schemas.spark_schema(schemas.CORRECTION_COLUMNS))
+        .csv(path)
+    )
+    return (
+        raw
+        .withColumn("record", F.to_json(F.struct(*raw.columns), {"ignoreNullFields": "false"}))
+        .withColumn("record_month", F.coalesce(F.date_format("raised_on", "yyyy-MM"), F.lit("unknown")))
+    )
+
+
+def reject_reason():
+    """The first check a correction fails, or null when it passes them all."""
+    line_value = F.col("quantity") * F.col("unit_price_ghs")
+    return (
+        F.when(
+            F.col("order_id").isNull() | F.col("line_no").isNull() | F.col("correct_discount_ghs").isNull(),
+            "missing order_id, line_no or correct discount",
+        )
+        .when(F.col("correct_discount_ghs") < 0, "negative correct discount")
+        .when(F.col("line_found").isNull(), "order line not found in the orders")
+        .when(
+            F.col("reason").isNull() | (F.col("reason") != PROMO_CORRECTION_REASON),
+            "not a promotion discount correction; listed for Finance, not applied",
+        )
+        .when(F.col("promo_code").isNull(), "order line has no promotion code")
+        .when(F.col("correct_discount_ghs") > line_value, "correct discount is larger than the line's value")
+    )
+
+
+def build(spark, base: str, order_lines: DataFrame):
+    """Return (corrections to apply, rejected rows, raw row count)."""
+    corrections = read_corrections(spark, base)
+    lines = order_lines.select(*KEYS, "quantity", "unit_price_ghs", "promo_code", F.lit(True).alias("line_found"))
+    rows = corrections.join(lines, KEYS, "left").withColumn("reason_rejected", reject_reason())
+
+    passed = rows.filter(F.col("reason_rejected").isNull())
+    failed = rows.filter(F.col("reason_rejected").isNotNull())
+
+    # One correction per order line (finding 12). Identical copies: keep the latest raised.
+    # Copies that disagree on the discount: apply none, because there is no way to tell which is right.
+    same_line = Window.partitionBy(*KEYS)
+    latest_first = same_line.orderBy(F.col("raised_on").desc_nulls_last(), "record")
+    ranked = (
+        passed
+        .withColumn("values", F.size(F.collect_set("correct_discount_ghs").over(same_line)))
+        .withColumn("copy", F.row_number().over(latest_first))
+    )
+    apply = ranked.filter((F.col("values") == 1) & (F.col("copy") == 1)).select(*KEYS, "correct_discount_ghs")
+    duplicates = ranked.filter((F.col("values") > 1) | (F.col("copy") > 1)).withColumn(
+        "reason_rejected",
+        F.when(F.col("values") > 1, "conflicting corrections for the same order line; none applied")
+        .otherwise("copy of another correction for the same order line"),
+    )
+
+    rejected = (
+        failed.select("record_month", "reason_rejected", "record")
+        .unionByName(duplicates.select("record_month", "reason_rejected", "record"))
+        .withColumnRenamed("reason_rejected", "reason")
+    )
+    return apply, rejected, corrections.count()
+
+
+def run(spark, dataset: str) -> dict:
+    """Apply every valid correction. Returns the counts for the run log."""
+    base = settings.source_path(dataset)
+    tables.ensure_tables(spark)
+
+    apply, rejected, raw_count = build(spark, base, spark.table(settings.ORDER_LINES_TABLE))
+    # The corrections were worked out by reading order_lines, the table the MERGE changes.
+    # localCheckpoint() computes them now and cuts that link, so the MERGE's source no
+    # longer refers to its own target (Spark 4 can't plan a MERGE whose source does).
+    apply = apply.localCheckpoint()
+    rejected = rejected.persist()
+    applied_count = apply.count()
+
+    apply.createOrReplaceTempView("corrections_to_apply")
+    spark.sql(f"""
+        MERGE INTO {settings.ORDER_LINES_TABLE} AS line
+        USING corrections_to_apply AS fix
+        ON line.order_id = fix.order_id AND line.line_no = fix.line_no
+        WHEN MATCHED THEN UPDATE SET line.discount_ghs = fix.correct_discount_ghs
+    """)
+    rejected_count = tables.replace_rejected(spark, rejected, SOURCE)
+
+    # Check the MERGE: every applied correction must now be the line's discount.
+    now_correct = (
+        spark.table(settings.ORDER_LINES_TABLE)
+        .join(apply, KEYS)
+        .filter(F.col("discount_ghs") == F.col("correct_discount_ghs"))
+        .count()
+    )
+    rejected.unpersist()
+
+    counts = {"raw": raw_count, "applied": applied_count, "rejected": rejected_count}
+    if now_correct != applied_count:
+        raise ValueError(f"Only {now_correct} of {applied_count} corrections show in order_lines after the MERGE.")
+    if counts["raw"] != counts["applied"] + counts["rejected"]:
+        raise ValueError(f"Corrections don't reconcile: {counts}.")
+    return counts
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Apply Finance's discount corrections to order_lines.")
+    parser.add_argument("--dataset", choices=settings.DATASETS, default="history")
+    args = parser.parse_args()
+
+    spark = settings.get_spark("apply_corrections")
+    print("apply_corrections finished:", run(spark, args.dataset))
+    spark.stop()
