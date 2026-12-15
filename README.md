@@ -88,7 +88,3 @@ Checked with a repository linter built from AmaliTech's sloppiness reviews (`de-
 - **Notebook outputs kept:** `docs/data_findings.md` cites them as evidence, so they stay exactly as run.
 - **Commit messages before 15 December do not use the `type: description` form:** history is already pushed and is not rewritten; later commits use it.
 - **Bundle files (`generate_history.py`, `analyst_promo_report.py`):** the lab's own, kept unchanged and excluded from the style rules in `ruff.toml`.
-
-## Use of AI
-
-I used Claude (Anthropic) throughout this lab, as AmaliTech now encourages. It wrote most of the code and the first drafts of the documents, from my instructions and the findings in the exploration notebook. I ran every job myself on the lab machine, checked every result it reported against the data, chose and agreed each design decision recorded in the ADRs, and reviewed and edited every document. Where Claude's code failed on the real environment (a MERGE that Spark could not plan, warnings from table maintenance, a write change that made the run slower), the failure was diagnosed from my run output and fixed or reverted.

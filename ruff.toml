@@ -1,7 +1,7 @@
 # Code style for this repository, so every machine checks the same rules.
 # The two bundle files are the lab's own and are kept exactly as supplied.
 line-length = 120
-target-version = "py312"
+target-version = "py313"
 extend-exclude = ["generate_history.py", "analyst_promo_report.py"]
 
 [lint]
