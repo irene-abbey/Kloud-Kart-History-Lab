@@ -66,7 +66,7 @@ Versions: Python and every library are pinned in `.python-version` and `requirem
 
 The pipeline tests itself on every run: the `reconcile` stage checks that every raw row is either in a curated table or rejected with a reason, that keys are unique, that every order line refers to a known product and promotion, and that no promotion line is left with a 0.00 discount. If any check fails, the run stops before the report is built. To test a change quickly, run the whole pipeline on the 2% copy (`--dataset dev`, about 4 minutes), then rerun on `history`, because both write the same tables.
 
-Code style: `ruff check .` and `ruff format --check .` from the repository root (rules in `ruff.toml`).
+Code style: install the pinned version with `pip install -r requirements-dev.txt`, then run `ruff check .` and `ruff format --check .` from the repository root (rules in `ruff.toml`).
 
 ## Results, full history
 
@@ -78,6 +78,7 @@ Code style: `ruff check .` and `ruff format --check .` from the repository root 
 ## Tested on
 
 - Full-history results in this README and in `docs/`: run `20261215T073246Z` (15 December 2026), on commit `bad4513`. Commit `b9530f4` changed documents only.
+- Verification after the style fixes: one-month run `20261215T092615Z` (15 December 2026) on the code committed in `1105c38`. Every stage succeeded, reconcile passed, and the counts match the earlier month run.
 
 ## Submission check
 
