@@ -53,9 +53,10 @@ The prompt must end in `~/work/jobs$`. Then one of:
 
 **Warning: `dev` and `history` write to the same tables.** A dev run replaces the history results that Adwoa queries. After any dev run, finish with a full history run (`spark-submit run_pipeline.py --dataset history`) before anyone uses the tables again.
 
-How long a healthy run takes, measured on 14 December 2026 (more runs and tuning are in `docs/runtime_report.md`):
+How long a healthy run takes, measured on 14 and 15 December 2026 (every run and the tuning are in `docs/runtime_report.md`):
 
-- **Whole history, all stages:** about 23 minutes. Per stage: `load_reference` 5 s, `load_order_lines` 1 min 15 s, `apply_corrections` 25 s, `load_events` 16 min, `reconcile` 3 min 30 s, `build_promo_performance` 1 min 40 s, `maintain_tables` 20 s.
+- **Whole history, all stages:** about 20 minutes. Per stage: `load_reference` 10 s, `load_order_lines` 1 to 2 min, `apply_corrections` 25 s, `load_events` 14 min, `reconcile` 2 to 4 min, `build_promo_performance` 1 min 30 s to 2 min, `maintain_tables` 15 s.
+- **One month (`--month`):** about 7 minutes. `load_order_lines` 35 s and `load_events` 1 min 15 s; the rest is `reconcile` and the report, which always run on the whole history.
 - **Dev copy, all stages:** about 4 minutes.
 
 ## 4. Check that it worked

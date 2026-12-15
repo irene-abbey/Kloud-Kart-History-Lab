@@ -16,7 +16,8 @@ The brief asks for curated tables and for a recovery when a job is stopped part 
 
 - After the change, a full dev run and a full history run passed `reconcile`, with `rejected_rows` rebuilt under its new split: 650,896 rows on the full history, exactly orders + events + corrections rejected.
 - On a healthy table the tool finds nothing: `lake.kloudkart.events: 0 files (0.0 MB) that no snapshot refers to.`
-- The drill of a job stopped mid-write is the real test: the runbook uses the table's own history to show whether the stopped write committed, and this tool for the clean-up.
+- A real stopped run: run `20261214T161152Z` was stopped when the machine was shut down during `build_promo_performance`. The next morning, following the runbook, the run log showed 5 stages succeeded and nothing for stage 6; the tool found 0 leftover files in `promo_performance`, `events` and `order_lines`, so nothing half-written had been visible; the next full run rebuilt everything and `reconcile` passed.
+- The drill of a job stopped in the middle of a write is the remaining test.
 
 ## What it costs
 
