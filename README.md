@@ -89,3 +89,19 @@ Checked with a repository linter built from AmaliTech's sloppiness reviews (`de-
 - **Notebook outputs kept:** `docs/data_findings.md` cites them as evidence, so they stay exactly as run.
 - **Commit messages before 15 December do not use the `type: description` form:** history is already pushed and is not rewritten; later commits use it.
 - **Bundle files (`generate_history.py`, `analyst_promo_report.py`):** the lab's own, kept unchanged and excluded from the style rules in `ruff.toml`.
+
+## Tables
+
+All tables are in the Iceberg catalog `lake`, namespace `kloudkart`. Counts are from the full-history run `20261215T073246Z`. An empty value in a curated table always means "does not apply", never "missing": rows with missing required values are moved to `rejected_rows` instead.
+
+- **`order_lines`:** one row per order line (key: `order_id` + `line_no`), 5,089,479 rows, split by month of `order_ts`. Only `promo_code` can be empty: 4,764,182 lines were bought without a promotion; 325,297 used one.
+- **`events`:** one row per storefront event (key: `event_id`), 107,493,310 rows, split by month of `event_ts`. Empty values:
+  - `customer_id`: guests, 33,639,479 events (both platforms now mark guests the same way; finding 7).
+  - `product_id` and `price_ghs`: search events, which have no product (all 6,724,478 searches, and nothing else).
+  - `order_id`: every event that is not a purchase. All 5,089,479 purchases have one, which matches the 5,089,479 order lines.
+  - `app_version`: only the Android and iOS apps record it. It is empty on every old-platform event (35,338,131) and on the new platform's desktop and mobile web events (32,641,518).
+- **`products`:** one row per product (key: `product_id`), 1,200 rows.
+- **`promotions`:** one row per promotion (key: `promo_code`), 74 rows.
+- **`promo_performance`:** one row per promotion (key: `promo_code`), 74 rows. `reliability_note` is empty for the 72 reliable promotions. FS2410A has no baseline and no lift: it started on 7 October 2024, six days into the history, so there are no earlier weeks to compare it with, and it is marked unreliable.
+- **`rejected_rows`:** one row per raw row left out of a curated table, with `source`, the `reason` and the original row as JSON, 650,896 rows (220,811 order lines, 430,078 events, 7 corrections).
+- **`run_log`:** one row per stage per run (key: `run_id` + `stage`), with its status, counts and, if it failed, a short error.
