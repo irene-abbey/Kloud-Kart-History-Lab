@@ -1,6 +1,10 @@
-# ADR 0004: Curated order lines and events are split by month of their own time, and one month can be rebuilt alone
+# ADR-004: Curated order lines and events are split by month of their own time, and one month can be rebuilt alone
 
-**Status:** accepted, 14 December 2026.
+**Status:** accepted
+
+**Date:** 14 December 2026
+
+**Decision owner:** Irene Djagbley Abbey, data engineering
 
 ## Context
 
@@ -27,3 +31,9 @@
 - One month is rebuilt alone, and readers see the old month or the new one, never a mix.
 - Costs: a two-hour promotion query still reads a whole month of events (about 4.5 million rows) rather than one day. `MAX_FOLDER_LAG_DAYS` is a setting someone has to understand; if the source starts delivering events later than 7 days, the full load stops until it is raised.
 - **If this is wrong** (most queries turn out to be by day or by category), queries read more than they need. Iceberg can change the partitioning of new data without rewriting old data (partition evolution), so the fix does not need a full rebuild.
+
+## What this survives
+
+- **Three times the volume:** a month of events becomes about 13 million rows, still a reasonable size for one month's files, so the partitioning holds. Rebuilding one month would take about 3 times as long (around 5 minutes for the loads alone).
+- **The next obvious requirement, events delivered later than 7 days:** the full load stops and names how many events were late, so `MAX_FOLDER_LAG_DAYS` can be raised before any month rerun misses them.
+- **Queries by day or by category becoming the norm:** Iceberg can change the partitioning of new data without rewriting the old, so no full rebuild is needed.

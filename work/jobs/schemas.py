@@ -30,6 +30,7 @@ MONEY = DecimalType(12, 2)
 # the Parquet file). Keeping both types in one list means the read schema and
 # the contract check can never disagree.
 
+
 def _order_columns(customer_spark_type, customer_parquet_type):
     """Order export columns. Only customer_id differs between the two versions."""
     return [
@@ -146,14 +147,14 @@ def parquet_files(folder: str) -> list:
 def _describe_mismatch(found: dict, expected: dict) -> str:
     """Say which columns are missing, unexpected, or of a different type."""
     problems = []
-    for name in expected:
+    for name, expected_type in expected.items():
         if name not in found:
             problems.append(f"missing column {name}")
-        elif found[name] != expected[name]:
-            problems.append(f"{name} is {found[name]}, expected {expected[name]}")
-    for name in found:
+        elif found[name] != expected_type:
+            problems.append(f"{name} is {found[name]}, expected {expected_type}")
+    for name, found_type in found.items():
         if name not in expected:
-            problems.append(f"unexpected column {name} ({found[name]})")
+            problems.append(f"unexpected column {name} ({found_type})")
     return ", ".join(problems)
 
 
@@ -194,6 +195,5 @@ def check_csv_header(path: str, columns: list) -> None:
     expected = [column[0] for column in columns]
     if header != expected:
         raise SchemaContractError(
-            f"Schema contract failed for {path}: header is {header}, expected {expected}. "
-            "The pipeline stopped."
+            f"Schema contract failed for {path}: header is {header}, expected {expected}. The pipeline stopped."
         )

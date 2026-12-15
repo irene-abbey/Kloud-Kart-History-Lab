@@ -13,13 +13,15 @@ Kloud Kart's analyst Adwoa has a Pandas script that answers "did the promotion w
 5. **Memo to Nana:** [`docs/memo_to_nana.md`](docs/memo_to_nana.md). One page, in her language.
 6. **Improvement beyond the brief:** [`docs/improvement.md`](docs/improvement.md).
 
-Operations: [`docs/runbook.md`](docs/runbook.md) is for whoever is on call. It was written before the drills.
+Operations: [`runbooks/recovery.md`](runbooks/recovery.md) is for whoever is on call: how to start, check, stop and recover a run. It was written before the drills. Post-mortems of the drills go in `postmortems/`.
 
 ## Folder layout
 
 - `work/jobs/`: the pipeline. Shared code: `settings.py` (paths, table names, history period, the Spark session), `schemas.py` (every source's schema and the schema contract), `tables.py` (every curated table's definition, and how rejected rows are stored). One file per stage, plus `run_pipeline.py` and the clean-up tool `remove_orphan_files.py`.
 - `work/notebooks/`: the exploration notebook behind the data findings.
-- `docs/`: everything written for people.
+- `docs/`: the written deliverables: data findings, decision records (`docs/decisions/`), measurement report, memo and improvement.
+- `runbooks/`: the recovery runbook for whoever is on call. `postmortems/`: one blameless post-mortem per drill.
+- `ruff.toml`, `requirements.txt`, `requirements-dev.txt`, `.python-version`: the style rules and the exact versions used.
 - Not in the repo: the raw exports (Docker volume `kk-data`), the Iceberg warehouse (volume `kk-lake`), `.env`, and any CSV.
 
 ## The pipeline
@@ -34,24 +36,37 @@ Stages, in the order `run_pipeline.py` runs them:
 6. `build_promo_performance`: the promotion table.
 7. `maintain_tables`: combines small files and expires old table versions. Changes no rows.
 
-Each stage's result goes to the `run_log` table as it finishes. A failed stage stops the run, marks the later stages as not run, and exits with code 1; `--from-stage` restarts from it. Every stage replaces what it wrote before, so running it twice gives the same result.
+Each stage's result goes to the `run_log` table as it finishes. A failed stage stops the run, marks the later stages as not run, and exits with code 1; `--from-stage` restarts from it. Every stage replaces what it wrote before, so running it twice gives the same result. This is recorded, not only claimed: four full-history runs and a one-month rerun produced identical counts, each checked by `reconcile` (`docs/runtime_report.md`, Results).
+
+## Setup
+
+Prerequisites: Docker Desktop with WSL2 (Windows) or Docker Engine with Compose v2, about 8 GB of free memory and 12 GB of free disk. To run the style check outside the container you also need Python (version in `.python-version`) and ruff (`pip install -r requirements-dev.txt`). The lab's `docker-compose.yml`, `spark-defaults.conf`, `generate_history.py` and `analyst_promo_report.py` come from the module resources and are kept unchanged.
+
+1. Copy the settings file and fill it in (PowerShell: `copy`; bash: `cp`): `copy .env.example .env`, then set `COHORT` and a `JUPYTER_TOKEN` of your own. `.env` holds the token and is never committed.
+2. Start the environment: `docker compose up -d`. Check with `docker compose ps`: `spark` must be running.
+3. Generate the full history (20 to 40 minutes, once): `docker compose exec spark bash -c 'python /home/jovyan/tools/generate_history.py --cohort "$COHORT" --out /home/jovyan/data/history'`. For a small copy to practise on, add `--scale 0.02` and use `--out /home/jovyan/data/dev`.
 
 ## Running it
 
-Requirements: Docker Desktop with WSL2 (Windows) or Docker Engine with Compose v2, about 8 GB of free memory and 12 GB of disk. The lab's `docker-compose.yml`, `spark-defaults.conf` and `generate_history.py` come from the module resources.
-
 ```
-copy .env.example .env          # then set COHORT and JUPYTER_TOKEN
-docker compose up -d
-docker compose exec spark bash -c 'python /home/jovyan/tools/generate_history.py --cohort "$COHORT" --out /home/jovyan/data/history'
 docker compose exec spark bash
 cd ~/work/jobs
 spark-submit run_pipeline.py --dataset history
 ```
 
-One month only: `spark-submit run_pipeline.py --dataset history --month 2025-11`. Checking a run, recovering from a failure and rolling a table back are in the runbook.
+- One month only: `spark-submit run_pipeline.py --dataset history --month 2025-11`.
+- Restart from a failed stage: `spark-submit run_pipeline.py --dataset history --from-stage <stage>`.
+- Access while running: JupyterLab at `http://localhost:8888/lab?token=<your JUPYTER_TOKEN>`, the Spark UI at `http://localhost:4040`.
+- Stop the environment: `docker compose down`. Never add `-v`: it deletes the generated data and every curated table.
+- Checking a run, recovering from a failure and rolling a table back are in [`runbooks/recovery.md`](runbooks/recovery.md).
 
-Versions: Spark 4.1 (image `quay.io/jupyter/pyspark-notebook:2026-07-13`), Iceberg runtime 1.11.0, catalog `lake` (Hadoop type). The Spark container is pinned to 4 CPUs and 6 GB.
+Versions: Python and every library are pinned in `.python-version` and `requirements.txt` (the exact environment of the image), Spark 4.1 and Iceberg runtime 1.11.0 (image `quay.io/jupyter/pyspark-notebook:2026-07-13`), catalog `lake` (Hadoop type). The Spark container is pinned to 4 CPUs and 6 GB.
+
+## Testing
+
+The pipeline tests itself on every run: the `reconcile` stage checks that every raw row is either in a curated table or rejected with a reason, that keys are unique, that every order line refers to a known product and promotion, and that no promotion line is left with a 0.00 discount. If any check fails, the run stops before the report is built. To test a change quickly, run the whole pipeline on the 2% copy (`--dataset dev`, about 4 minutes), then rerun on `history`, because both write the same tables.
+
+Code style: `ruff check .` and `ruff format --check .` from the repository root (rules in `ruff.toml`).
 
 ## Results, full history
 
@@ -59,3 +74,21 @@ Versions: Spark 4.1 (image `quay.io/jupyter/pyspark-notebook:2026-07-13`), Icebe
 - 107,923,388 raw events: 107,493,310 curated, 430,078 rejected (429,495 repeated copies, 583 outside the history period).
 - 1,891 corrections: 1,884 applied, 7 rejected (5 refunds for orders that don't exist, 2 copies).
 - 74 promotions, 72 with enough data to judge.
+
+## Tested on
+
+- Full-history results in this README and in `docs/`: run `20261215T073246Z` (15 December 2026), on commit `bad4513`. Commit `b9530f4` changed documents only.
+
+## Submission check
+
+Checked with a repository linter built from AmaliTech's sloppiness reviews (`de-submission-gate`, run on a fresh clone with `--lab de05`). Every failure was fixed except these, each kept on purpose:
+
+- **Image tags flagged in `docker-compose.yml`:** the compose file is the lab's own, kept unchanged so measurements are comparable; the flagged lines refer to one pinned image tag through a YAML alias. No healthchecks are added for the same reason.
+- **The word pending flagged as a stale status:** here it is an order status in the data, not an unfinished task.
+- **Notebook outputs kept:** `docs/data_findings.md` cites them as evidence, so they stay exactly as run.
+- **Commit messages before 15 December do not use the `type: description` form:** history is already pushed and is not rewritten; later commits use it.
+- **Bundle files (`generate_history.py`, `analyst_promo_report.py`):** the lab's own, kept unchanged and excluded from the style rules in `ruff.toml`.
+
+## Use of AI
+
+I used Claude (Anthropic) throughout this lab, as AmaliTech now encourages. It wrote most of the code and the first drafts of the documents, from my instructions and the findings in the exploration notebook. I ran every job myself on the lab machine, checked every result it reported against the data, chose and agreed each design decision recorded in the ADRs, and reviewed and edited every document. Where Claude's code failed on the real environment (a MERGE that Spark could not plan, warnings from table maintenance, a write change that made the run slower), the failure was diagnosed from my run output and fixed or reverted.

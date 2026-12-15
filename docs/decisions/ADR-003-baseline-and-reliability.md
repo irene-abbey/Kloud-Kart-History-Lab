@@ -1,6 +1,10 @@
-# ADR 0003: Each promotion is compared with the same hours in the 4 weeks before, and weak comparisons are marked unreliable in the table
+# ADR-003: Each promotion is compared with the same hours in the 4 weeks before, and weak comparisons are marked unreliable in the table
 
-**Status:** accepted, 14 December 2026.
+**Status:** accepted
+
+**Date:** 14 December 2026
+
+**Decision owner:** Irene Djagbley Abbey, data engineering
 
 ## Context
 
@@ -31,3 +35,10 @@ Three things can make a comparison wrong:
 - Every lift compares like with like, and no lift contains another promotion.
 - Costs: promotions early in the history have fewer usable weeks (the first, FS2410A, has none) and are marked unreliable however large they are. Black Fridays lose weeks to flash sales on the same Fridays (BLACKFRI25 kept 2 of 4 on dev). The 30-order threshold is a judgement, not a statistical test.
 - **If this is wrong:** if the 4 weeks before were unusual (for example, the run-up to Christmas), lifts in late December are overstated or understated, and nothing in the table shows it. The thresholds and the number of weeks are constants at the top of `build_promo_performance.py`; changing them and rebuilding the table takes under a minute.
+
+## What this survives
+
+- **Three times the volume:** unchanged; the baseline is built from hourly totals, so it grows with the number of hours, not the number of events.
+- **More promotions running at the same time:** more baseline weeks are left out, so more promotions are marked unreliable with the reason given. The table says so rather than reporting a contaminated lift.
+- **The next obvious requirement, a promotion that does not start on the hour:** the job stops with a message instead of reporting wrong hourly totals.
+- **A different threshold or number of weeks:** `MIN_ORDERS`, `MIN_BASELINE_WEEKS` and `BASELINE_WEEKS` are constants at the top of `build_promo_performance.py`; changing one and rebuilding the table takes about 2 minutes.

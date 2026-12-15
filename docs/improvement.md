@@ -1,16 +1,22 @@
 # Improvement beyond the brief: nothing half-written, and a clean-up tool for stopped runs
 
-## The problem
+## The problem it solves
 
 The brief asks for curated tables and for a recovery when a job is stopped part way through a write. Two gaps remained after the pipeline met the brief.
 
 1. **One table could be seen half-replaced.** Each load stage replaced its rejected rows in two steps: delete the old ones, then add the new ones. Each step was its own commit. A run stopped between the two left `rejected_rows` with a source's rows missing, and anyone reading it in that moment saw a half-written result. The reconciliation (raw = curated + rejected) would have looked broken when nothing was actually lost.
 2. **A stopped write leaves files behind, and the standard tool refuses to remove them.** When Spark is stopped mid-write, the Parquet files it already wrote stay in the table's folder. No table version refers to them, so no reader sees them, but they take space and confuse anyone listing the folder. Iceberg's `remove_orphan_files` procedure refuses to touch files less than 24 hours old, to protect writes still in progress. So in the hour after a failure, when the on-call person needs it, the standard tool cannot help.
 
-## What I changed
+## What I built
 
 1. **Every replacement is now one commit.** `rejected_rows` is now split by source and month, and `tables.replace_rejected()` replaces a source's rows (or one month of them) with a single `overwrite` of exactly that part of the table. Every write in the pipeline is now a single commit: readers see the old version or the new one, never a mix.
-2. **`work/jobs/remove_orphan_files.py`.** It compares the Parquet files on disk with every file any table version still refers to, and lists the difference with its size. It deletes them only when run with `--delete`. In place of the 24-hour wait, the protection is a rule in the runbook (section 7): run it only when `pgrep -f spark-submit` shows no run in progress.
+2. **`work/jobs/remove_orphan_files.py`.** It compares the Parquet files on disk with every file any table version still refers to, and lists the difference with its size. It deletes them only when run with `--delete`. In place of the 24-hour wait, the protection is a rule in the runbook (`runbooks/recovery.md`, section 7): run it only when `pgrep -f spark-submit` shows no run in progress.
+
+## What it is worth to the people who use the tables
+
+- **To Adwoa and anyone reading the tables:** no table is ever seen half-replaced. Before the change, a run stopped at the wrong moment would have shown a source's rejected rows missing, and the reconciliation would have looked broken when nothing was lost.
+- **To whoever is on call:** after a stopped run, the leftover files can be found and removed in minutes, following the runbook, instead of waiting 24 hours for the standard tool or deleting files by hand in the warehouse.
+- **To the person reviewing a recovery:** the tool prints exactly which files it found and their size, so a clean-up can be checked, not taken on trust.
 
 ## Evidence
 
@@ -19,7 +25,7 @@ The brief asks for curated tables and for a recovery when a job is stopped part 
 - A real stopped run: run `20261214T161152Z` was stopped when the machine was shut down during `build_promo_performance`. The next morning, following the runbook, the run log showed 5 stages succeeded and nothing for stage 6; the tool found 0 leftover files in `promo_performance`, `events` and `order_lines`, so nothing half-written had been visible; the next full run rebuilt everything and `reconcile` passed.
 - The drill of a job stopped in the middle of a write is the remaining test.
 
-## What it costs
+## What it cost
 
 - `rejected_rows` has more, smaller partitions (one per source and month). It is a small table read only when investigating, so this does not matter in practice.
 - The clean-up tool's safety depends on the person following the runbook. Run while a job is writing, it could delete files that job is about to commit. Iceberg's 24-hour rule exists to prevent exactly that; this tool trades it for speed, and says so.

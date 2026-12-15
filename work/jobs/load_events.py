@@ -15,12 +15,12 @@ check are stored in rejected_rows with the reason, so every raw row is accounted
 import argparse
 import os
 
-from pyspark.sql import DataFrame, Window, functions as F
-from pyspark.sql.types import DateType, IntegerType
-
 import schemas
 import settings
 import tables
+from pyspark.sql import DataFrame, Window
+from pyspark.sql import functions as F
+from pyspark.sql.types import DateType, IntegerType
 
 SOURCE = "events"
 
@@ -51,8 +51,19 @@ PLATFORMS = {
 }
 
 COLUMNS = [
-    "event_id", "session_id", "customer_id", "product_id", "event_type", "event_ts",
-    "price_ghs", "device", "city", "referrer", "order_id", "platform", "app_version",
+    "event_id",
+    "session_id",
+    "customer_id",
+    "product_id",
+    "event_type",
+    "event_ts",
+    "price_ghs",
+    "device",
+    "city",
+    "referrer",
+    "order_id",
+    "platform",
+    "app_version",
 ]
 
 
@@ -63,7 +74,7 @@ def folder_date(version: str):
     return F.col("ingest_date")
 
 
-def read_platform(spark, base: str, version: str, files: list, month: str = None) -> DataFrame:
+def read_platform(spark, base: str, version: str, files: list, month: str | None = None) -> DataFrame:
     """Read one platform's files with its own schema, keeping the raw row as JSON for rejected rows.
 
     For a one-month run, only the folders that can hold that month's events are read:
@@ -73,8 +84,7 @@ def read_platform(spark, base: str, version: str, files: list, month: str = None
     raw_names = [name for name, _, _ in platform["columns"]]
     read_schema = schemas.spark_schema(platform["columns"] + [(n, t, None) for n, t in platform["folder_columns"]])
     rows = (
-        spark.read
-        .schema(read_schema)
+        spark.read.schema(read_schema)
         .option("basePath", f"{base}/clickstream")  # turns the folder names into columns
         # The folders, not the 9,199 file paths: listing a few hundred folders takes seconds,
         # checking each file path took 37 s (docs/runtime_report.md, tuning step 2).
@@ -87,8 +97,7 @@ def read_platform(spark, base: str, version: str, files: list, month: str = None
             F.col("folder_date").between(month_start, F.date_add(F.last_day(month_start), settings.MAX_FOLDER_LAG_DAYS))
         )
     return (
-        rows
-        .withColumn("source_file", F.col("_metadata.file_path"))
+        rows.withColumn("source_file", F.col("_metadata.file_path"))
         # Empty fields are kept in the JSON, so the record shows the raw row exactly.
         .withColumn("record", F.to_json(F.struct(*raw_names), {"ignoreNullFields": "false"}))
         .withColumn("platform", F.lit(platform["label"]))
@@ -98,7 +107,7 @@ def read_platform(spark, base: str, version: str, files: list, month: str = None
     )
 
 
-def read_events(spark, base: str, month: str = None) -> DataFrame:
+def read_events(spark, base: str, month: str | None = None) -> DataFrame:
     """Check every clickstream file against the two platform schemas, then read and combine them."""
     versions = {**schemas.OLD_EVENT_VERSIONS, **schemas.NEW_EVENT_VERSIONS}
     groups = schemas.group_files_by_version(schemas.parquet_files(f"{base}/clickstream"), versions)
@@ -121,8 +130,7 @@ def curated_values(rows: DataFrame) -> DataFrame:
     """Add the curated event name, price in cedis and customer id, next to the raw columns."""
     names = F.create_map(*[F.lit(part) for pair in EVENT_TYPE_NAMES.items() for part in pair])
     return (
-        rows
-        .withColumn("curated_type", names[F.col("event_type")])
+        rows.withColumn("curated_type", names[F.col("event_type")])
         .withColumn(
             "curated_price",
             F.coalesce(
@@ -151,7 +159,7 @@ def reject_reason():
     )
 
 
-def count_raw(rows: DataFrame, month: str = None) -> int:
+def count_raw(rows: DataFrame, month: str | None = None) -> int:
     """Count the raw rows, and on a full load check that every event sits within
     MAX_FOLDER_LAG_DAYS of its month, so one-month reruns read every folder they need."""
     if month:
@@ -172,7 +180,7 @@ def count_raw(rows: DataFrame, month: str = None) -> int:
     return result["raw"]
 
 
-def build(spark, base: str, month: str = None):
+def build(spark, base: str, month: str | None = None):
     """Return (clean events, rejected rows, raw row count) for all months or one month."""
     rows = read_events(spark, base, month)
     if month:
@@ -186,33 +194,40 @@ def build(spark, base: str, month: str = None):
     # that reason below, and the window only ranks the copies that passed.
     repeated_ids = (
         rows.filter(F.col("event_id").isNotNull())
-        .groupBy("event_id").count().filter(F.col("count") > 1)
+        .groupBy("event_id")
+        .count()
+        .filter(F.col("count") > 1)
         .select("event_id", F.lit(True).alias("repeated"))
         .persist()
     )
 
-    rows = curated_values(rows).withColumn("reason", reject_reason())
-    passed = rows.filter(F.col("reason").isNull())
-    failed = rows.filter(F.col("reason").isNotNull())
+    checked = curated_values(rows).withColumn("reason", reject_reason())
+    passed = checked.filter(F.col("reason").isNull())
+    failed = checked.filter(F.col("reason").isNotNull())
     flagged = passed.join(F.broadcast(repeated_ids), "event_id", "left")
     single = flagged.filter(F.col("repeated").isNull())
     # Keep the first delivery of each repeated event: the earliest folder, then the file name.
     first_delivery = Window.partitionBy("event_id").orderBy("folder_date", "source_file")
     ranked = flagged.filter(F.col("repeated")).withColumn("delivery", F.row_number().over(first_delivery))
     kept = single.unionByName(ranked.filter(F.col("delivery") == 1).drop("delivery"))
-    superseded = (
-        ranked.filter(F.col("delivery") > 1)
-        .withColumn("reason", F.lit("repeated copy of an event already kept (same event_id)"))
+    superseded = ranked.filter(F.col("delivery") > 1).withColumn(
+        "reason", F.lit("repeated copy of an event already kept (same event_id)")
     )
 
     clean = kept.select(
-        "event_id", "session_id",
+        "event_id",
+        "session_id",
         F.col("curated_customer").alias("customer_id"),
         "product_id",
         F.col("curated_type").alias("event_type"),
         "event_ts",
         F.col("curated_price").alias("price_ghs"),
-        "device", "city", "referrer", "order_id", "platform", "app_version",
+        "device",
+        "city",
+        "referrer",
+        "order_id",
+        "platform",
+        "app_version",
     )
     rejected = failed.select("record_month", "reason", "record").unionByName(
         superseded.select("record_month", "reason", "record")
@@ -220,7 +235,7 @@ def build(spark, base: str, month: str = None):
     return clean, rejected, raw_count, repeated_ids
 
 
-def count_loaded(spark, month: str = None) -> int:
+def count_loaded(spark, month: str | None = None) -> int:
     """Count the events in the table for the run's scope, from the table itself.
 
     Counting the written table avoids keeping 100 million rows in memory just to count them.
@@ -231,7 +246,7 @@ def count_loaded(spark, month: str = None) -> int:
     return spark.sql(f"SELECT COUNT(*) AS n FROM {settings.EVENTS_TABLE}{scope}").first()["n"]
 
 
-def run(spark, dataset: str, month: str = None) -> dict:
+def run(spark, dataset: str, month: str | None = None) -> dict:
     """Load events for all months, or replace one month. Returns the counts for the run log."""
     base = settings.source_path(dataset)
     if month:

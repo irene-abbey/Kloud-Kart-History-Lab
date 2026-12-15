@@ -2,6 +2,14 @@
 
 Every count below comes from the full two-year history generated for cohort `cohort_1` (107,493,893 events reported by the generator; 2.16 GB of Parquet). The checks were first written and run on a 2% development copy (`--scale 0.02`), then rerun on the full history. Evidence for each finding is in `work/notebooks/explore.ipynb`, under the question named in **How found**.
 
+## Summary
+
+- **The three problems that would most change Nana's decision:** November 2025 was exported twice, so 220,811 order lines would count double (finding 1); the platform switch in July 2025 renamed views and cart adds, so a script looking for the old names sees none after it (finding 2); and 1,884 app order lines in flash sale FS2603A recorded a 0.00 discount (finding 4).
+- **15 problems in all,** ranked below by how much they would distort the promotion results. Each has the count, how it was found, its effect if missed, and the fix the pipeline applies.
+- **7 things that looked wrong but aren't,** with the reason each is correct.
+- **5 things the data cannot settle,** each with who holds the answer.
+- **Every raw row is accounted for:** 5,310,290 order lines and 107,923,388 events are each either in a curated table or rejected with a reason (Row reconciliation).
+
 ## Sources examined
 
 - **Orders:** 25 monthly Parquet exports, `export_date=YYYY-MM-02`, one row per order line. 5,310,290 rows, with order times from 1 October 2024 00:01 to 30 September 2026 23:59.
@@ -29,9 +37,9 @@ Every count below comes from the full two-year history generated for cohort `coh
 
 ### 3. The new platform re-sent batches of events
 
-- **What:** 429,495 rows in the new clickstream repeat an `event_id` already present. Every repeat is an exact copy; only the `ingest_date` folder differs (for example, events from 10 February 2026 appear again in the 16 February 2026 folder). The old platform has no repeats, and no event id appears on both platforms.
-- **How found:** the event files hold 107,923,388 rows, but the generator reported 107,493,893 events; the difference, 429,495, equals the repeated ids. Comparing distinct full rows showed one version per repeated id. (Notebook: *where are the extra event rows* and *are the repeats exact copies*.)
-- **Effect if uncaught:** views, cart adds and purchases on the re-sent days count twice, inflating any promotion or ordinary day that falls in them. Counting by folder date would also put the copies on the wrong day.
+- **What:** 429,495 rows in the new clickstream repeat an `event_id` already present. Every repeat is an exact copy; only the `ingest_date` folder differs (for example, events from 10 February 2026 appear again in the 16 February 2026 folder). All 429,495 repeats are events dated February 2026: one re-sent batch, not a problem spread across the year. The old platform has no repeats, and no event id appears on both platforms.
+- **How found:** the event files hold 107,923,388 rows, but the generator reported 107,493,893 events; the difference, 429,495, equals the repeated ids. Comparing distinct full rows showed one version per repeated id. (Notebook: *where are the extra event rows* and *are the repeats exact copies*.) The month of every repeat comes from the pipeline's `rejected_rows` table after the full run.
+- **Effect if uncaught:** views, cart adds and purchases on the re-sent days count twice, inflating any promotion or ordinary day that falls in them. Here that can only be February 2026: its three flash sales (FS2602A, FS2602B, FS2602C) and any baseline hours on the re-sent days. Counting by folder date would also put the copies on the wrong day.
 - **Fix:** keep one row per `event_id`, and date events by `event_ts`, never by folder.
 
 ### 4. A flash sale's app discounts were not recorded
@@ -127,6 +135,14 @@ Every count below comes from the full two-year history generated for cohort `coh
 - **Category `ALL`.** It matches no product category because it means the whole store. Both Black Fridays use it.
 - **A suspected overlap between the platforms in July 2025.** There is none: no shared event ids, and the old platform ends before the new one starts.
 - **Black Friday lasts 24 hours.** Unlike the two-hour flash sales, `BLACKFRI24` and `BLACKFRI25` run all day, so their comparison window is 24 hours.
+
+## Could not verify
+
+- **What pending orders finally became.** 585,104 order lines (11%) are still pending in the only export of their month. Holder: the order system team, which has today's status of every order. We cannot get it from the exports because each month was exported once, two days after it ended. Cost: 66 million cedis of promotion takings is reported separately as pending, and Black Friday 2024's result cannot be judged (10.4 million cedis pending).
+- **Which orders the 5 refunds belong to.** Their order ids have 11 characters and match no order (finding 11). Holder: Finance, who raised them. Cost: small; the 5 refunds are applied nowhere and listed for Finance.
+- **Why 12 and 13 July 2025 have almost no activity** (finding 9): a planned switch-over, an outage, or lost data. Holder: the platform team. Cost: the two days are left out of every baseline. If sales happened but were not recorded, July 2025's figures are too low.
+- **Margins by category.** The exports hold prices and discounts, not costs. Holder: Finance. Cost: the memo can say which promotions brought in more takings than the discounts given away, not which made a profit.
+- **Why the monthly order exports run up to an hour past midnight** (finding 15). Holder: the order system team, which schedules the export. Cost: none to the results, because the pipeline dates every order by its own time, but it suggests the export runs on a different clock or a delay.
 
 ## Row reconciliation
 

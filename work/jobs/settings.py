@@ -59,12 +59,7 @@ def check_month(month: str) -> str:
 
 def get_spark(app_name: str) -> SparkSession:
     """Start (or reuse) the Spark session and make sure the namespace exists."""
-    spark = (
-        SparkSession.builder
-        .appName(app_name)
-        .config("spark.sql.session.timeZone", SESSION_TIME_ZONE)
-        .getOrCreate()
-    )
+    spark = SparkSession.builder.appName(app_name).config("spark.sql.session.timeZone", SESSION_TIME_ZONE).getOrCreate()
     # Show only warnings and errors, so each job's own messages stay readable.
     spark.sparkContext.setLogLevel("WARN")
     spark.sql(f"CREATE NAMESPACE IF NOT EXISTS {NAMESPACE}")

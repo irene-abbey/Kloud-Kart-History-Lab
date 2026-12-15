@@ -1,6 +1,10 @@
-# ADR 0001: A sale belongs to the time of its purchase event, not its order time
+# ADR-001: A sale belongs to the time of its purchase event, not its order time
 
-**Status:** accepted, 14 December 2026.
+**Status:** accepted
+
+**Date:** 14 December 2026
+
+**Decision owner:** Irene Djagbley Abbey, data engineering
 
 ## Context
 
@@ -27,3 +31,9 @@ On the dev copy, every order line has a matching purchase event and every purcha
 - Promotion results include purchases made inside the window, whenever the order system caught up.
 - Costs: one more join between 5 million order lines and the purchase events, which adds time to the report stage; and the report now depends on the clickstream being complete. If purchase events were lost for a period, those orders would fall back to order time and be placed up to an hour late without any warning.
 - **If this is wrong** (for example, Finance defines a sale by when the order was recorded), promotion revenue would not match Finance's figures for the same window. The change is one line in `hourly_orders()`, and the table is rebuilt in under a minute, so the cost of reversing it is small.
+
+## What this survives
+
+- **Three times the volume:** unchanged. The join to purchase events grows with the data, but it is part of the report stage, which took about 1 min 30 s at today's volume.
+- **The next obvious requirement, an order with several purchase events** (a basket bought in two steps): the order takes its earliest purchase time, so it is counted once, in the hour the shopper first paid.
+- **Purchase events lost for a period:** those orders fall back to their order time without any warning. `reconcile` reports purchases without an order and orders without a purchase, so a gap shows up as a number in the run log, not silently.

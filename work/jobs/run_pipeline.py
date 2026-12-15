@@ -16,7 +16,7 @@ Usage:
 import argparse
 import sys
 import traceback
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import apply_corrections
 import build_promo_performance
@@ -48,11 +48,21 @@ STAGE_NAMES = [name for name, _, _ in STAGES]
 
 def log_stage(spark, run_id, stage_no, stage, dataset, month, status, started, finished=None, counts=None, error=None):
     """Append one stage's result to the run log."""
-    row = [(
-        run_id, stage_no, stage, dataset, month, status, started, finished,
-        (finished - started).total_seconds() if finished else None,
-        counts, error,
-    )]
+    row = [
+        (
+            run_id,
+            stage_no,
+            stage,
+            dataset,
+            month,
+            status,
+            started,
+            finished,
+            (finished - started).total_seconds() if finished else None,
+            counts,
+            error,
+        )
+    ]
     spark.createDataFrame(row, spark.table(settings.RUN_LOG_TABLE).schema).writeTo(settings.RUN_LOG_TABLE).append()
 
 
@@ -64,40 +74,54 @@ def short_error(error: Exception) -> str:
     return f"{type(error).__name__}: {message}"[:500]
 
 
-def run(spark, dataset: str, month: str = None, from_stage: str = None) -> bool:
+def run(spark, dataset: str, month: str | None = None, from_stage: str | None = None) -> bool:
     """Run the stages in order. Returns True if every stage that ran succeeded."""
     settings.source_path(dataset)  # stops early on an unknown dataset
     if month:
         settings.check_month(month)
     tables.ensure_tables(spark)
 
-    run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     first = STAGE_NAMES.index(from_stage) if from_stage else 0
-    print(f"Run {run_id}: dataset {dataset}, {f'month {month}' if month else 'all months'}, "
-          f"stages {', '.join(STAGE_NAMES[first:])}")
+    print(
+        f"Run {run_id}: dataset {dataset}, {f'month {month}' if month else 'all months'}, "
+        f"stages {', '.join(STAGE_NAMES[first:])}"
+    )
 
     for stage_no, (stage, job, monthly) in enumerate(STAGES, start=1):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         if stage_no <= first:
             log_stage(spark, run_id, stage_no, stage, dataset, month, "skipped (--from-stage)", now)
             continue
 
         try:
             counts = job(spark, dataset, month) if monthly else job(spark, dataset)
-        except Exception as error:  # any failure stops the run; the reason goes in the log
+        except Exception as error:  # noqa: BLE001 - any failure must stop the run and be logged, whatever its type
             traceback.print_exc()
-            finished = datetime.now(timezone.utc)
+            finished = datetime.now(UTC)
             message = short_error(error)
             log_stage(spark, run_id, stage_no, stage, dataset, month, "failed", now, finished, error=message)
             for later_no, (later, _, _) in enumerate(STAGES[stage_no:], start=stage_no + 1):
                 log_stage(spark, run_id, later_no, later, dataset, month, "not run (earlier stage failed)", now)
-            print(f"Stage {stage} failed after {(finished - now).total_seconds():.0f}s. Later stages not run. "
-                  f"Fix the cause, then rerun with --from-stage {stage}.")
+            print(
+                f"Stage {stage} failed after {(finished - now).total_seconds():.0f}s. Later stages not run. "
+                f"Fix the cause, then rerun with --from-stage {stage}."
+            )
             return False
 
-        finished = datetime.now(timezone.utc)
-        log_stage(spark, run_id, stage_no, stage, dataset, month, "succeeded", now, finished,
-                  counts={k: int(v) for k, v in counts.items()})
+        finished = datetime.now(UTC)
+        log_stage(
+            spark,
+            run_id,
+            stage_no,
+            stage,
+            dataset,
+            month,
+            "succeeded",
+            now,
+            finished,
+            counts={k: int(v) for k, v in counts.items()},
+        )
         print(f"Stage {stage} succeeded in {(finished - now).total_seconds():.0f}s: {counts}")
 
     print(f"Run {run_id} finished: every stage succeeded.")

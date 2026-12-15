@@ -1,0 +1,12 @@
+# Code style for this repository, so every machine checks the same rules.
+# The two bundle files are the lab's own and are kept exactly as supplied.
+line-length = 120
+target-version = "py312"
+extend-exclude = ["generate_history.py", "analyst_promo_report.py"]
+
+[lint]
+extend-select = ["I"]
+
+[format]
+# The exploration notebook is kept exactly as it was run, so its saved outputs match its code.
+exclude = ["*.ipynb"]

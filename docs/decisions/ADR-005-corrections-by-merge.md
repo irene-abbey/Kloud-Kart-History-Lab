@@ -1,6 +1,10 @@
-# ADR 0005: Finance's corrections are applied with a MERGE, after removing copies and refusing refunds
+# ADR-005: Finance's corrections are applied with a MERGE, after removing copies and refusing refunds
 
-**Status:** accepted, 14 December 2026.
+**Status:** accepted
+
+**Date:** 14 December 2026
+
+**Decision owner:** Irene Djagbley Abbey, data engineering
 
 ## Context
 
@@ -35,3 +39,10 @@ The values before the correction stay readable through the table's history (`VER
 - Rerunning gives the same result: the MERGE sets a value, it never adds to one. After a one-month reload of order lines, this stage puts the corrections back.
 - Costs: the original discount is only readable for as long as table history is kept (30 days, `maintain_tables.py`). The 5 refunds are not applied anywhere; they are listed for Finance.
 - **If this is wrong** (Finance meant the copies to be applied twice, or a refund to reduce revenue), FS2603A's revenue is off by the amount of those few rows. Every refused correction is in `rejected_rows` with its reason, so the effect can be measured and changed without guessing.
+
+## What this survives
+
+- **Three times the volume:** unchanged; the MERGE touches only the corrected lines and the months they sit in (one month for FS2603A).
+- **The next obvious requirement, Finance correcting a value already corrected:** each run applies the latest list in full, and the MERGE sets the value, so a changed correction simply replaces the old one. Two different values for the same line in one list are both rejected, with the reason.
+- **A month of order lines reloaded:** `apply_corrections` runs after every load, so the corrections come back on the same run.
+- **Finance needing the original discount kept for ever:** the before value is readable only for 30 days of table history; that is the point at which to add a separate column.

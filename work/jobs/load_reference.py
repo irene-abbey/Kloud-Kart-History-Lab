@@ -6,10 +6,9 @@ all or nothing: readers see the old table or the new one, never half of it.
 
 import argparse
 
-from pyspark.sql import functions as F
-
 import schemas
 import settings
+from pyspark.sql import functions as F
 
 # The promotion calendar writes times like 2024-10-07 20:00. They are local
 # times, and Ghana's local time is UTC, the session time zone (settings.py).
@@ -38,16 +37,14 @@ def load_promotions(spark, base: str) -> int:
     path = f"{base}/reference/promotions.csv"
     schemas.check_csv_header(path, schemas.PROMOTION_COLUMNS)
     raw = (
-        spark.read
-        .option("header", True)
+        spark.read.option("header", True)
         .option("mode", "FAILFAST")  # stop on any value that doesn't fit its column type
         .schema(schemas.spark_schema(schemas.PROMOTION_COLUMNS))
         .csv(path)
     )
 
     promotions = (
-        raw
-        .withColumn("starts_at", F.try_to_timestamp("starts_at_local", F.lit(PROMOTION_TIME_FORMAT)))
+        raw.withColumn("starts_at", F.try_to_timestamp("starts_at_local", F.lit(PROMOTION_TIME_FORMAT)))
         .withColumn("ends_at", F.try_to_timestamp("ends_at_local", F.lit(PROMOTION_TIME_FORMAT)))
         .drop("starts_at_local", "ends_at_local")
     )

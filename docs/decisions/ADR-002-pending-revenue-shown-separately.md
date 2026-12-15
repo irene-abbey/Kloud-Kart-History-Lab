@@ -1,6 +1,10 @@
-# ADR 0002: Revenue counts delivered lines only; pending revenue is shown separately
+# ADR-002: Revenue counts delivered lines only; pending revenue is shown separately
 
-**Status:** accepted, 14 December 2026.
+**Status:** accepted
+
+**Date:** 14 December 2026
+
+**Decision owner:** Irene Djagbley Abbey, data engineering
 
 ## Context
 
@@ -31,3 +35,9 @@ The memo to Nana states plainly that pending revenue could not be verified, and 
 - Delivered revenue is a lower bound that can be trusted; delivered plus pending is an upper bound. Nana sees both and can judge.
 - Costs: the table has one more column to explain, and "revenue" here will not match a figure that includes pending orders.
 - **If this is wrong** (pending lines are in fact nearly all delivered), `revenue_ghs` understates promotions whose orders were pending at export. Nothing is lost: the pending value is in the next column, so the correct figure is one addition away, with no rebuild.
+
+## What this survives
+
+- **Three times the volume:** unchanged; it is one extra column.
+- **The next obvious requirement, a new order status** (for example `refunded`): it would count as neither delivered nor pending, so it would quietly fall out of both columns. `load_order_lines` rejects any status it does not know, with the reason, so a new status stops in `rejected_rows` until someone decides which column it belongs in.
+- **Months exported again later,** as November 2025 was: the latest export is kept, so pending lines that were settled move into `revenue_ghs` on the next run, with no change to the code.

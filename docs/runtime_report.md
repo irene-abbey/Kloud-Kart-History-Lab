@@ -1,14 +1,26 @@
 # Measurement report: Kloud Kart history pipeline
 
+## Target
+
+From the brief, on the lab machine as supplied (Spark container pinned to 4 CPUs and 6 GB, no swap):
+
+- A full rebuild of the whole two-year history in under 20 minutes.
+- One month reprocessed in under 3 minutes.
+- The analyst's Pandas script measured first, as the baseline, in its own container pinned to 2 CPUs and 2 GB.
+
+## Method
+
 All Spark runs below are on the lab machine, in the Spark container pinned to 4 CPUs and 6 GB (Spark 4.1, Iceberg 1.11, local mode). The Pandas baseline ran in its own container pinned to 2 CPUs and 2 GB, as the brief sets. Every Spark run's stage times come from the pipeline's `run_log` table; memory and CPU from `docker stats`, read every 5 seconds; inside a stage, from the Spark event log (`/home/jovyan/lake/spark-events`, opened in the history server).
 
-## Targets and results
+Each Spark run is identified by its `run_id` (its start time in UTC), so every figure below can be found again in `run_log`. Each tuning step was measured with a full run on the whole history. Step 1 changed three things in one run, so its effects are separated stage by stage (each change touched a different stage); the counts of every run were checked by the `reconcile` stage, so a faster run that changed a result would have failed.
+
+## Results
 
 - **Full rebuild of the whole history: under 20 minutes.** Measured 20 min 18 s after tuning (run `20261215T073246Z`), from 22 min 47 s before. Adding up the fastest time seen for each stage gives about 20 min 0 s. The target is met within the variation between runs, not with a margin.
 - **One month reprocessed: under 3 minutes.** Reprocessing November 2025's data took 1 min 48 s (order lines 34 s, events 74 s). The whole pipeline run for that month took 7 min 19 s, because the checks and the promotion report deliberately run on the whole history (see below).
 - **Peak memory:** 5.92 GiB of the 6 GiB limit, near the end of the first full run. CPU: 380 to 400% (all 4 CPUs) for almost all of `load_events`.
 
-## The baseline: Adwoa's Pandas script
+### The baseline: Adwoa's Pandas script
 
 `analyst_promo_report.py`, run unchanged on copies of the history at four scales, in the 2-CPU, 2-GB container:
 
@@ -19,20 +31,36 @@ All Spark runs below are on the lab machine, in the Spark container pinned to 4 
 
 The script loads every file into memory at once, so its memory grows with the data. The largest scale it survives is 2%; at that rate the full history would need roughly 50 GB or more. Even where it runs, its answer is wrong (data_findings.md): it counts November 2025 twice, sees no views or cart adds after July 2025, and counts pending and returned orders as revenue.
 
-## Spark: the full history, run by run
+### Spark: the full history, run by run
 
 Stage times in seconds: load_reference / load_order_lines / apply_corrections / load_events / reconcile / build_promo_performance / maintain_tables.
 
 1. **`20261214T145519Z`, before tuning:** 5 / 73 / 23 / 945 / 207 / 96 / 18. **Total 1,367 s (22 min 47 s).** Peak memory 5.92 GiB.
 2. **`20261214T153351Z`, tuning step 1:** 7 / 81 / 22 / 955 / 150 / 125 / 54. **Total 1,394 s (23 min 14 s).**
-3. **`20261214T161152Z`, tuning step 2:** 7 / 75 / 23 / 845 / 220, then stopped during the promotion report when the machine was closed (see the runbook evidence below).
+3. **`20261214T161152Z`, tuning step 2:** 7 / 75 / 23 / 845 / 220, then stopped during the promotion report when the machine was closed (see Evidence from a stopped run, below).
 4. **`20261215T073246Z`, tuning step 2, complete:** 10 / 102 / 21 / 842 / 140 / 89 / 14. **Total 1,218 s (20 min 18 s).** First run after the machine started, so every file came from disk.
 
 Every run produced the same counts: 5,089,479 order lines, 107,493,310 events, 1,884 corrections applied, 74 promotions, and `reconcile` passed each time.
 
-The same stage varies by up to 40 s between runs with no code change (load_order_lines 73 to 102 s, reconcile 140 to 220 s). The likely causes are other programs on the laptop and whether the files were still in memory from the previous run; neither was controlled. Any change smaller than that is not measurable with one run.
+### One month
 
-## Where the time went before tuning
+Run `20261215T082743Z`, `--month 2025-11`: 6 / 34 / 25 / 74 / 166 / 110 / 13 s, 7 min 19 s in total.
+
+- The month itself is reprocessed in 1 min 48 s: only November's order lines (441,589 raw rows across both exports) and only the event folders that can hold November events (4,670,547 events) are read.
+- Afterwards `reconcile` found the full-history counts unchanged (5,310,290 order lines, 107,923,388 events accounted for), so the month was replaced exactly, with nothing doubled or lost elsewhere.
+- The other 5 min 30 s is `reconcile` (166 s) and the promotion report (110 s) on the whole history, and the corrections (25 s). They run in full on purpose: a month's change can move any baseline within 4 weeks of it, and the checks are worth more than the minutes. Limiting `reconcile` to the reprocessed month would bring a month run to about 5 min; meeting 3 min for the whole run would also need the report to rebuild only the promotions within 4 weeks of the month.
+
+### Evidence from a stopped run
+
+Run 3 was stopped part way through, with the machine shut down during `build_promo_performance`. Following the runbook the next morning:
+
+- The run log showed 5 stages succeeded and nothing for stage 6, so it stopped in stage 6.
+- `remove_orphan_files.py` found 0 leftover files in `promo_performance`, `events` and `order_lines`: the stopped stage had not started writing, and nothing half-written was ever visible.
+- The next full run rebuilt everything and `reconcile` passed.
+
+## Before / after
+
+### Where the time went before tuning
 
 From the event log of run 1. `load_events` took 945 of the 1,367 s:
 
@@ -43,7 +71,7 @@ From the event log of run 1. `load_events` took 945 of the 1,367 s:
 
 Every stage's time was close to its total task time divided by 4: the 4 CPUs were busy throughout, and the work was spread evenly enough. The problem was the amount of work, not idle CPUs or one slow task, so the tuning had to remove work, not add parallelism.
 
-## Tuning, one change at a time
+### Tuning, one change at a time
 
 **Step 1 (run 2): three changes.**
 
@@ -59,22 +87,16 @@ Every stage's time was close to its total task time divided by 4: the 4 CPUs wer
 
 **Next step, not taken:** keep the read events on disk between the three uses, so the raw files are read once instead of three times. Estimated saving 2 to 3 min. Not taken because memory already peaked at 5.92 of 6 GiB, and it needs disk space this machine may not have; it would need its own measured run before it could be trusted.
 
-## One month
+### Summary of the change
 
-Run `20261215T082743Z`, `--month 2025-11`: 6 / 34 / 25 / 74 / 166 / 110 / 13 s, 7 min 19 s in total.
+- Full rebuild: 22 min 47 s before, 20 min 18 s after (11% faster).
+- `load_events`: 945 s before, 842 to 845 s after.
+- `reconcile`: 207 s before, 140 s after.
+- One month's loads: 1 min 48 s after (not measured before tuning on the full history; on the 0.2% copy, 40 s before and 12 s after).
 
-- The month itself is reprocessed in 1 min 48 s: only November's order lines (441,589 raw rows across both exports) and only the event folders that can hold November events (4,670,547 events) are read.
-- Afterwards `reconcile` found the full-history counts unchanged (5,310,290 order lines, 107,923,388 events accounted for), so the month was replaced exactly, with nothing doubled or lost elsewhere.
-- The other 5 min 30 s is `reconcile` (166 s) and the promotion report (110 s) on the whole history, and the corrections (25 s). They run in full on purpose: a month's change can move any baseline within 4 weeks of it, and the checks are worth more than the minutes. Limiting `reconcile` to the reprocessed month would bring a month run to about 5 min; meeting 3 min for the whole run would also need the report to rebuild only the promotions within 4 weeks of the month.
+## Caveats
 
-## Evidence from a stopped run
-
-Run 3 was stopped part way through, with the machine shut down during `build_promo_performance`. Following the runbook the next morning:
-
-- The run log showed 5 stages succeeded and nothing for stage 6, so it stopped in stage 6.
-- `remove_orphan_files.py` found 0 leftover files in `promo_performance`, `events` and `order_lines`: the stopped stage had not started writing, and nothing half-written was ever visible.
-- The next full run rebuilt everything and `reconcile` passed.
-
-## Is this the same question for both engines?
-
-Not exactly, and the comparison should not pretend it is. Pandas answers Adwoa's question with her definitions, on raw data, in one script. The Spark pipeline answers it with corrected data and also checks every row, keeps every rejected row and keeps table history. At 2%, Pandas took 33 s; the whole Spark pipeline on the 2% copy took 3 min 47 s, doing far more work. What matters for the decision is the full history: Pandas cannot finish it at all on its machine, and Spark finishes it in about 20 minutes with three times the memory and twice the CPUs.
+- The same stage varies by up to 40 s between runs with no code change (load_order_lines 73 to 102 s, reconcile 140 to 220 s). The likely causes are other programs on the laptop and whether the files were still in memory from the previous run; neither was controlled. Any change smaller than that is not measurable with one run.
+- The full-rebuild target is met within that variation, not with a margin. The 20 min 18 s run was the first after the machine started, when every file had to come from disk.
+- Peak memory was 5.92 GiB of 6 GiB. Spark spills to disk rather than failing, and `docker stats` also counts recently read files kept in memory, so this overstates what Spark needed; but there is little room for any change that holds more in memory.
+- Pandas and Spark are not answering exactly the same question, and the comparison should not pretend they are. Pandas answers Adwoa's question with her definitions, on raw data, in one script. The Spark pipeline answers it with corrected data and also checks every row, keeps every rejected row and keeps table history. At 2%, Pandas took 33 s; the whole Spark pipeline on the 2% copy took 3 min 47 s, doing far more work. What matters for the decision is the full history: Pandas cannot finish it at all on its machine, and Spark finishes it in about 20 minutes with three times the memory and twice the CPUs.

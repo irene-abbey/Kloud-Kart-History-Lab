@@ -4,9 +4,9 @@ Every curated table is created here, with its columns, types and partitioning,
 so its shape is written in one place. Jobs call ensure_tables() before writing.
 """
 
-from pyspark.sql import DataFrame, functions as F
-
 import settings
+from pyspark.sql import DataFrame
+from pyspark.sql import functions as F
 
 # Order lines, split into one folder per month of order_ts, so a single month can
 # be rewritten without touching the others.
@@ -97,7 +97,7 @@ def ensure_tables(spark) -> None:
         spark.sql(ddl)
 
 
-def replace_rejected(spark, rejected: DataFrame, source: str, month: str = None) -> int:
+def replace_rejected(spark, rejected: DataFrame, source: str, month: str | None = None) -> int:
     """Replace one source's rejected rows (for one month, or all) with a new set.
 
     One overwrite, so readers see the old set or the new one, never a half-replaced table.

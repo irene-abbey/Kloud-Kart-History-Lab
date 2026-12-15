@@ -13,7 +13,7 @@ after the report is built, so a maintenance problem can never hold up the number
 """
 
 import argparse
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import settings
 
@@ -47,7 +47,7 @@ def row_count(spark, table: str) -> int:
 def run(spark, dataset: str) -> dict:
     """Compact, expire and tidy every curated table. Returns the counts for the run log."""
     settings.source_path(dataset)  # stops early on an unknown dataset
-    expire_before = (datetime.now(timezone.utc) - timedelta(days=SNAPSHOT_RETENTION_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
+    expire_before = (datetime.now(UTC) - timedelta(days=SNAPSHOT_RETENTION_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
     counts = {"files_before": 0, "files_after": 0, "snapshots_expired": 0}
 
     for table in TABLES:

@@ -13,11 +13,11 @@ Rerunning gives the same result: each correction sets a value, it never adds to 
 
 import argparse
 
-from pyspark.sql import DataFrame, Window, functions as F
-
 import schemas
 import settings
 import tables
+from pyspark.sql import DataFrame, Window
+from pyspark.sql import functions as F
 
 SOURCE = "corrections"
 # The only reason that describes a missing promotion discount (finding 4).
@@ -30,16 +30,13 @@ def read_corrections(spark, base: str) -> DataFrame:
     path = f"{base}/corrections/finance_corrections.csv"
     schemas.check_csv_header(path, schemas.CORRECTION_COLUMNS)
     raw = (
-        spark.read
-        .option("header", True)
+        spark.read.option("header", True)
         .option("mode", "FAILFAST")  # stop on any value that doesn't fit its column type
         .schema(schemas.spark_schema(schemas.CORRECTION_COLUMNS))
         .csv(path)
     )
-    return (
-        raw
-        .withColumn("record", F.to_json(F.struct(*raw.columns), {"ignoreNullFields": "false"}))
-        .withColumn("record_month", F.coalesce(F.date_format("raised_on", "yyyy-MM"), F.lit("unknown")))
+    return raw.withColumn("record", F.to_json(F.struct(*raw.columns), {"ignoreNullFields": "false"})).withColumn(
+        "record_month", F.coalesce(F.date_format("raised_on", "yyyy-MM"), F.lit("unknown"))
     )
 
 
@@ -75,16 +72,15 @@ def build(spark, base: str, order_lines: DataFrame):
     # Copies that disagree on the discount: apply none, because there is no way to tell which is right.
     same_line = Window.partitionBy(*KEYS)
     latest_first = same_line.orderBy(F.col("raised_on").desc_nulls_last(), "record")
-    ranked = (
-        passed
-        .withColumn("values", F.size(F.collect_set("correct_discount_ghs").over(same_line)))
-        .withColumn("copy", F.row_number().over(latest_first))
+    ranked = passed.withColumn("values", F.size(F.collect_set("correct_discount_ghs").over(same_line))).withColumn(
+        "copy", F.row_number().over(latest_first)
     )
     apply = ranked.filter((F.col("values") == 1) & (F.col("copy") == 1)).select(*KEYS, "correct_discount_ghs")
     duplicates = ranked.filter((F.col("values") > 1) | (F.col("copy") > 1)).withColumn(
         "reason_rejected",
-        F.when(F.col("values") > 1, "conflicting corrections for the same order line; none applied")
-        .otherwise("copy of another correction for the same order line"),
+        F.when(F.col("values") > 1, "conflicting corrections for the same order line; none applied").otherwise(
+            "copy of another correction for the same order line"
+        ),
     )
 
     rejected = (

@@ -9,7 +9,7 @@ and lists the difference. Nothing is deleted unless --delete is given.
 Iceberg's own remove_orphan_files procedure refuses to touch files younger than 24
 hours, to protect writes still in progress. This script is for the hour after a
 failure, so it carries the same protection as a rule instead: run it only when no
-pipeline run is in progress (runbook.md, section 6).
+pipeline run is in progress (runbooks/recovery.md, section 6).
 
 Usage:
     spark-submit remove_orphan_files.py --table events
@@ -36,7 +36,7 @@ def local_path(path: str) -> str:
     """Turn a file URI such as file:/home/... or file:///home/... into a plain path."""
     for prefix in ("file://", "file:"):
         if path.startswith(prefix):
-            return path[len(prefix):]
+            return path[len(prefix) :]
     return path
 
 
@@ -45,7 +45,9 @@ def find_orphans(spark, table: str) -> list:
     location = local_path(
         spark.sql(f"DESCRIBE TABLE EXTENDED {table}").filter("col_name = 'Location'").first()["data_type"]
     )
-    referenced = {local_path(row["file_path"]) for row in spark.sql(f"SELECT file_path FROM {table}.all_files").collect()}
+    referenced = {
+        local_path(row["file_path"]) for row in spark.sql(f"SELECT file_path FROM {table}.all_files").collect()
+    }
     on_disk = [
         os.path.join(folder, name)
         for folder, _, names in os.walk(os.path.join(location, "data"))
@@ -58,7 +60,9 @@ def find_orphans(spark, table: str) -> list:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="List or delete files a failed run left in a curated table.")
     parser.add_argument("--table", choices=sorted(TABLES), required=True)
-    parser.add_argument("--delete", action="store_true", help="Delete the files listed. Only when no run is in progress.")
+    parser.add_argument(
+        "--delete", action="store_true", help="Delete the files listed. Only when no run is in progress."
+    )
     args = parser.parse_args()
 
     spark = settings.get_spark("remove_orphan_files")

@@ -11,11 +11,11 @@ with the reason, so every raw row is accounted for.
 
 import argparse
 
-from pyspark.sql import DataFrame, Window, functions as F
-
 import schemas
 import settings
 import tables
+from pyspark.sql import DataFrame, Window
+from pyspark.sql import functions as F
 
 SOURCE = "orders"
 KNOWN_STATUSES = ["delivered", "pending", "cancelled", "returned"]
@@ -23,9 +23,20 @@ KNOWN_CHANNELS = ["web", "app", "whatsapp"]
 TEXT_CUSTOMER_ID = r"^C[0-9]{7}$"
 
 COLUMNS = [
-    "order_id", "line_no", "customer_id", "product_id", "quantity", "unit_price_ghs",
-    "discount_ghs", "promo_code", "order_ts", "channel", "city", "status",
-    "exported_at", "export_date",
+    "order_id",
+    "line_no",
+    "customer_id",
+    "product_id",
+    "quantity",
+    "unit_price_ghs",
+    "discount_ghs",
+    "promo_code",
+    "order_ts",
+    "channel",
+    "city",
+    "status",
+    "exported_at",
+    "export_date",
 ]
 
 
@@ -39,8 +50,7 @@ def read_exports(spark, base: str) -> DataFrame:
     parts = []
     for version, files in groups.items():
         raw = (
-            spark.read
-            .schema(schemas.spark_schema(schemas.ORDER_VERSIONS[version]))
+            spark.read.schema(schemas.spark_schema(schemas.ORDER_VERSIONS[version]))
             .parquet(*files)
             .select("*", F.col("_metadata.file_path").alias("source_file"))
         )
@@ -52,10 +62,11 @@ def read_exports(spark, base: str) -> DataFrame:
             customer_ok = F.col("customer_id").isNotNull()
             customer_id = F.col("customer_id")
         parts.append(
-            raw
-            .withColumn("customer_ok", customer_ok)
+            raw.withColumn("customer_ok", customer_ok)
             .withColumn("customer_id", customer_id.cast("long"))
-            .withColumn("export_date", F.to_date(F.regexp_extract("source_file", r"export_date=(\d{4}-\d{2}-\d{2})", 1)))
+            .withColumn(
+                "export_date", F.to_date(F.regexp_extract("source_file", r"export_date=(\d{4}-\d{2}-\d{2})", 1))
+            )
             .withColumn("order_ts", F.col("order_ts").cast("timestamp"))
             .withColumn("exported_at", F.col("exported_at").cast("timestamp"))
             .drop("source_file")
@@ -77,8 +88,10 @@ def reject_reason():
         .when(F.col("product_id").isNull(), "missing product_id")
         .when(F.col("quantity").isNull() | (F.col("quantity") <= 0), "quantity missing or not positive")
         .when(
-            F.col("unit_price_ghs").isNull() | (F.col("unit_price_ghs") < 0)
-            | F.col("discount_ghs").isNull() | (F.col("discount_ghs") < 0),
+            F.col("unit_price_ghs").isNull()
+            | (F.col("unit_price_ghs") < 0)
+            | F.col("discount_ghs").isNull()
+            | (F.col("discount_ghs") < 0),
             "price or discount missing or negative",
         )
         .when(F.col("order_ts").isNull() | ~in_history, "order time missing or outside the history period")
@@ -87,7 +100,7 @@ def reject_reason():
     )
 
 
-def build(spark, base: str, month: str = None):
+def build(spark, base: str, month: str | None = None):
     """Return (clean order lines, rejected rows, raw row count) for all months or one month."""
     rows = read_exports(spark, base)
     if month:
@@ -103,16 +116,15 @@ def build(spark, base: str, month: str = None):
     )
     ranked = passed.withColumn("export_rank", F.row_number().over(latest_first))
     clean = ranked.filter(F.col("export_rank") == 1).select(*COLUMNS)
-    superseded = (
-        ranked.filter(F.col("export_rank") > 1)
-        .withColumn("reason", F.lit("superseded by a later export of the same order line"))
+    superseded = ranked.filter(F.col("export_rank") > 1).withColumn(
+        "reason", F.lit("superseded by a later export of the same order line")
     )
 
     rejected = failed.unionByName(superseded.drop("export_rank")).select("record_month", "reason", "record")
     return clean, rejected, rows.count()
 
 
-def run(spark, dataset: str, month: str = None) -> dict:
+def run(spark, dataset: str, month: str | None = None) -> dict:
     """Load order lines for all months, or replace one month. Returns the counts for the run log."""
     base = settings.source_path(dataset)
     if month:
@@ -123,7 +135,9 @@ def run(spark, dataset: str, month: str = None) -> dict:
     clean = clean.persist()
     rejected = rejected.persist()
     if clean.count() == 0:
-        raise ValueError(f"No order lines passed the checks for {month or 'the whole history'}. Stopped before writing.")
+        raise ValueError(
+            f"No order lines passed the checks for {month or 'the whole history'}. Stopped before writing."
+        )
 
     # Replaces only the months present in clean, so a one-month run leaves the others alone.
     clean.writeTo(settings.ORDER_LINES_TABLE).overwritePartitions()

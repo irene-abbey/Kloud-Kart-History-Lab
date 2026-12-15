@@ -11,13 +11,11 @@ Raw rows are counted from the files' own metadata (Parquet footers), so recounti
 
 import argparse
 
-import pyarrow.parquet as pq
-
-from pyspark.sql import functions as F
-
 import load_events
+import pyarrow.parquet as pq
 import schemas
 import settings
+from pyspark.sql import functions as F
 
 # Free items: a promo code that is not in the calendar and has a 0.00 discount by design
 # (data_findings.md, what looked wrong but isn't).
@@ -57,16 +55,16 @@ def run(spark, dataset: str) -> dict:
 
     # 1. Every raw row is either in a curated table or in rejected_rows.
     raw_orders = raw_parquet_rows(f"{base}/orders", schemas.ORDER_VERSIONS)
-    raw_events = raw_parquet_rows(
-        f"{base}/clickstream", {**schemas.OLD_EVENT_VERSIONS, **schemas.NEW_EVENT_VERSIONS}
-    )
+    raw_events = raw_parquet_rows(f"{base}/clickstream", {**schemas.OLD_EVENT_VERSIONS, **schemas.NEW_EVENT_VERSIONS})
     counts["raw_orders"], counts["raw_events"] = raw_orders, raw_events
     must_equal("order_lines_plus_rejected", orders.count() + rejected_rows(spark, "orders"), raw_orders)
     must_equal("events_plus_rejected", events.count() + rejected_rows(spark, "events"), raw_events)
 
     # 2. Corrections: every one is either visible in order_lines or rejected.
-    corrections = spark.read.option("header", True).schema(schemas.spark_schema(schemas.CORRECTION_COLUMNS)).csv(
-        f"{base}/corrections/finance_corrections.csv"
+    corrections = (
+        spark.read.option("header", True)
+        .schema(schemas.spark_schema(schemas.CORRECTION_COLUMNS))
+        .csv(f"{base}/corrections/finance_corrections.csv")
     )
     applied = (
         corrections.dropDuplicates(["order_id", "line_no", "correct_discount_ghs"])
@@ -75,7 +73,9 @@ def run(spark, dataset: str) -> dict:
         .count()
     )
     counts["raw_corrections"] = corrections.count()
-    must_equal("corrections_applied_plus_rejected", applied + rejected_rows(spark, "corrections"), counts["raw_corrections"])
+    must_equal(
+        "corrections_applied_plus_rejected", applied + rejected_rows(spark, "corrections"), counts["raw_corrections"]
+    )
 
     # 3. Keys are unique.
     must_equal("repeated_order_line_keys", orders.count() - orders.select("order_id", "line_no").distinct().count(), 0)
@@ -86,7 +86,8 @@ def run(spark, dataset: str) -> dict:
     must_equal(
         "order_lines_unknown_promo_code",
         orders.filter(F.col("promo_code").isNotNull() & (F.col("promo_code") != FREE_ITEM_CODE))
-        .join(promotions, "promo_code", "left_anti").count(),
+        .join(promotions, "promo_code", "left_anti")
+        .count(),
         0,
     )
 
