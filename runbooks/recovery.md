@@ -49,9 +49,7 @@ The prompt must end in `~/work/jobs$`. Then one of:
 - **Whole history, all months:** `spark-submit run_pipeline.py --dataset history`
 - **One month only** (for example after a month is exported again): `spark-submit run_pipeline.py --dataset history --month 2025-11`
 - **Restart from a failed stage:** `spark-submit run_pipeline.py --dataset history --from-stage load_events`
-- **Practice on the small copy:** add `--dataset dev` instead of `history`.
-
-**Warning: `dev` and `history` write to the same tables.** A dev run replaces the history results that Adwoa queries. After any dev run, finish with a full history run (`spark-submit run_pipeline.py --dataset history`) before anyone uses the tables again.
+- **Practice on the small copy:** `KK_NAMESPACE=lake.kloudkart_dev spark-submit run_pipeline.py --dataset dev`. The dev copy writes to its own tables in `lake.kloudkart_dev`, so a practice run never touches the history tables Adwoa queries. The pipeline refuses to run `dev` without that setting, and `history` with it.
 
 How long a healthy run takes, measured on 14 and 15 December 2026 (every run and the tuning are in `docs/runtime_report.md`):
 
@@ -107,16 +105,7 @@ Stopping mid-write is safe for the curated tables. Each table changes in one com
 3. **See what state the tables were left in.** For the table the stage writes (section 1), list its history:
 
 ```
-cat > /tmp/table_history.py <<'EOF'
-import sys
-sys.path.insert(0, "/home/jovyan/work/jobs")
-import settings
-spark = settings.get_spark("table_history")
-table = f"{settings.NAMESPACE}.{sys.argv[1]}"
-spark.sql(f"SELECT h.made_current_at, h.snapshot_id, s.operation, s.summary['added-records'] AS added, s.summary['deleted-records'] AS deleted, s.summary['total-records'] AS total FROM {table}.history h JOIN {table}.snapshots s USING (snapshot_id) ORDER BY h.made_current_at").show(50, truncate=False)
-spark.stop()
-EOF
-spark-submit /tmp/table_history.py order_lines
+spark-submit table_history.py order_lines
 ```
 
    Compare the last `made_current_at` with the time the failed run started (its `run_id` is its start time in UTC). If the last commit is older than the run, the stopped write never committed: nobody could have seen a half-written result, and the table is as it was before the run. If there is a commit during the run, that stage finished its write before it stopped.
@@ -151,21 +140,12 @@ Every change to a curated table is kept as a snapshot for 30 days (at least the 
 **Safe to roll back when:** a stage wrote wrong data and you have a snapshot from before it, and no run is in progress.
 **Not safe when:** a run is in progress; or the snapshot you want is from before a later correct change you still need (rolling back undoes every change after it, including corrections); or the table is `rejected_rows` or `run_log` alone without the table it belongs to (they must match their curated table). In those cases, rerun the stage instead: it rebuilds the table correctly.
 
-1. List the table's snapshots with `/tmp/table_history.py` (section 7, step 3) and choose the `snapshot_id` from just before the bad change.
+1. List the table's snapshots with `table_history.py` (section 7, step 3) and choose the `snapshot_id` from just before the bad change.
 2. Check what it holds before using it, for example: `SELECT COUNT(*) FROM lake.kloudkart.order_lines VERSION AS OF <snapshot_id>`.
 3. Roll back:
 
 ```
-cat > /tmp/rollback.py <<'EOF'
-import sys
-sys.path.insert(0, "/home/jovyan/work/jobs")
-import settings
-spark = settings.get_spark("rollback")
-table, snapshot = f"{settings.NAMESPACE}.{sys.argv[1]}", sys.argv[2]
-spark.sql(f"CALL lake.system.rollback_to_snapshot('{table}', {snapshot})").show(truncate=False)
-spark.stop()
-EOF
-spark-submit /tmp/rollback.py order_lines <snapshot_id>
+spark-submit rollback.py order_lines <snapshot_id>
 ```
 
 4. Restart the pipeline from the stage after the one that wrote that table, so everything built on it is rebuilt, and check as in section 4.

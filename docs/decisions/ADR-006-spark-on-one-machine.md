@@ -58,6 +58,6 @@ The work is limited by CPU and grows roughly in line with the rows, so on this m
 
 ### Flip point
 
-- **On this 4-CPU machine, the full rebuild reaches its target at today's volume,** so any growth breaks it. The first fix is a bigger single machine: with 16 CPUs, the same code would handle about 4 times today's volume within 20 minutes, assuming the work keeps spreading evenly, as it does now.
+- **On this 4-CPU machine, the full rebuild takes 20 min 18 s, 18 s over its target at today's volume,** so it has no room for growth. The first fix is a bigger single machine: with 16 CPUs, the same code would handle about 4 times today's volume within 20 minutes, assuming the work keeps spreading evenly, as it does now.
 - **A cluster becomes worth its cost when the largest single machine available cannot meet the window, or the data no longer fits on one machine's disk.** By the estimate above that is somewhere beyond 4 times today's volume, and it has not been measured.
 - The pipeline needs no rewrite for either step: the same Spark code runs on a bigger machine or a cluster.

@@ -26,6 +26,7 @@ TABLES = {
     "events": settings.EVENTS_TABLE,
     "rejected_rows": settings.REJECTED_ROWS_TABLE,
     "promo_performance": settings.PROMO_PERFORMANCE_TABLE,
+    "applied_corrections": settings.APPLIED_CORRECTIONS_TABLE,
     "products": settings.PRODUCTS_TABLE,
     "promotions": settings.PROMOTIONS_TABLE,
     "run_log": settings.RUN_LOG_TABLE,

@@ -6,12 +6,17 @@ Decisions (each recorded in an ADR):
   purchase event falls back to its order time.
 - Revenue counts delivered lines only. Pending lines are shown separately as
   pending_revenue_ghs (finding 6); cancelled and returned lines count as neither.
+  orders counts orders with a delivered or pending line, so lift_orders measures
+  demand and lift_revenue measures delivered value: the two describe different
+  groups of orders on purpose (ADR-002).
 - The baseline is the same hours on the same weekday in the 4 weeks before the promotion.
   A baseline week is left out if any of its hours falls before the history, on 12 or 13 July
   2025 (finding 9), or inside another promotion that covers the same products, so the
   baseline never includes a promotion.
 - A result is marked unreliable in the table itself when it rests on too few orders or too
   few baseline weeks, with the reason written next to it.
+- overlaps_with lists the other promotions running in the same hours on the same products;
+  their results share those orders.
 Every promotion starts and ends on the hour, so everything is first summed per hour and
 category; each promotion then only adds up a few hourly rows. That is checked, not assumed.
 """
@@ -132,7 +137,28 @@ def baseline_week_problems(hours: DataFrame, promotions: DataFrame) -> DataFrame
     return flagged.groupBy("promo_code", "week").agg(F.max("bad_hour").alias("left_out"))
 
 
-def build(spark, order_lines: DataFrame, events: DataFrame, products: DataFrame, promotions: DataFrame) -> DataFrame:
+def concurrent_promotions(hours: DataFrame) -> DataFrame:
+    """For each promotion, the other promotions running in the same hours on the same
+    products (same category, or either store-wide). Their results share those orders,
+    so neither lift can be credited to one promotion alone."""
+    own = hours.filter(F.col("week") == 0).select("promo_code", "category", "hour")
+    other = own.select(
+        F.col("promo_code").alias("other_code"), F.col("category").alias("other_category"), F.col("hour")
+    )
+    same_products = (
+        (F.col("other_category") == F.col("category"))
+        | (F.col("other_category") == ALL_PRODUCTS)
+        | (F.col("category") == ALL_PRODUCTS)
+    )
+    return (
+        own.join(other, "hour")
+        .filter(same_products & (F.col("other_code") != F.col("promo_code")))
+        .groupBy("promo_code")
+        .agg(F.concat_ws(", ", F.array_sort(F.collect_set("other_code"))).alias("overlaps_with"))
+    )
+
+
+def build(order_lines: DataFrame, events: DataFrame, products: DataFrame, promotions: DataFrame) -> DataFrame:
     """Return one row per promotion with its results, its baseline and its lift."""
     misaligned = promotions.filter(
         (F.date_trunc("hour", "starts_at") != F.col("starts_at"))
@@ -180,6 +206,7 @@ def build(spark, order_lines: DataFrame, events: DataFrame, products: DataFrame,
         promotions.select("promo_code", "promo_name", "category", "discount_pct", "starts_at", "ends_at")
         .join(promo, "promo_code", "left")
         .join(baseline, "promo_code", "left")
+        .join(concurrent_promotions(hours), "promo_code", "left")
         .fillna(0, subset=["baseline_weeks"])
         .withColumn("view_to_purchase", F.when(F.col("views") > 0, F.round(F.col("purchases") / F.col("views"), 4)))
         .withColumn("lift_views", lift("views"))
@@ -212,6 +239,7 @@ def build(spark, order_lines: DataFrame, events: DataFrame, products: DataFrame,
             "lift_revenue",
             "reliable",
             "reliability_note",
+            "overlaps_with",
         )
         .orderBy("starts_at")
     )
@@ -222,7 +250,6 @@ def run(spark, dataset: str) -> dict:
     settings.source_path(dataset)  # stops early on an unknown dataset
     promotions = spark.table(settings.PROMOTIONS_TABLE)
     performance = build(
-        spark,
         spark.table(settings.ORDER_LINES_TABLE),
         spark.table(settings.EVENTS_TABLE),
         spark.table(settings.PRODUCTS_TABLE),

@@ -16,8 +16,8 @@ Each Spark run is identified by its `run_id` (its start time in UTC), so every f
 
 ## Results
 
-- **Full rebuild of the whole history: under 20 minutes.** Measured 20 min 18 s after tuning (run `20261215T073246Z`), from 22 min 47 s before. Adding up the fastest time seen for each stage gives about 20 min 0 s. The target is met within the variation between runs, not with a margin.
-- **One month reprocessed: under 3 minutes.** Reprocessing November 2025's data took 1 min 48 s (order lines 34 s, events 74 s). The whole pipeline run for that month took 7 min 19 s, because the checks and the promotion report deliberately run on the whole history (see below).
+- **Full rebuild of the whole history: under 20 minutes. Missed by 18 seconds.** Measured 20 min 18 s after tuning (run `20261215T073246Z`), from 22 min 47 s before. Adding up the fastest time seen for each stage gives about 20 min 0 s, so a warm run could land on the target, but no measured run did.
+- **One month reprocessed: under 3 minutes. Met for the month's loads, not for the whole run.** Reloading November 2025's data took 1 min 48 s (order lines 34 s, events 74 s). The whole pipeline run for that month took 7 min 19 s, because the checks and the promotion report deliberately run on the whole history (see below).
 - **Peak memory:** 5.92 GiB of the 6 GiB limit, near the end of the first full run. CPU: 380 to 400% (all 4 CPUs) for almost all of `load_events`.
 
 ### The baseline: Adwoa's Pandas script
@@ -97,6 +97,6 @@ Every stage's time was close to its total task time divided by 4: the 4 CPUs wer
 ## Caveats
 
 - The same stage varies by up to 40 s between runs with no code change (load_order_lines 73 to 102 s, reconcile 140 to 220 s). The likely causes are other programs on the laptop and whether the files were still in memory from the previous run; neither was controlled. Any change smaller than that is not measurable with one run.
-- The full-rebuild target is met within that variation, not with a margin. The 20 min 18 s run was the first after the machine started, when every file had to come from disk.
+- The full rebuild misses its target by 18 s, which is within that variation: some runs would make it and some would not. The 20 min 18 s run was the first after the machine started, when every file had to come from disk.
 - Peak memory was 5.92 GiB of 6 GiB. Spark spills to disk rather than failing, and `docker stats` also counts recently read files kept in memory, so this overstates what Spark needed; but there is little room for any change that holds more in memory.
 - Pandas and Spark are not answering exactly the same question, and the comparison should not pretend they are. Pandas answers Adwoa's question with her definitions, on raw data, in one script. The Spark pipeline answers it with corrected data and also checks every row, keeps every rejected row and keeps table history. At 2%, Pandas took 33 s; the whole Spark pipeline on the 2% copy took 3 min 47 s, doing far more work. What matters for the decision is the full history: Pandas cannot finish it at all on its machine, and Spark finishes it in about 20 minutes with three times the memory and twice the CPUs.

@@ -16,7 +16,7 @@ Flash sales bring in far more than they give away. Across the 72 promotions with
 - **Appliances gain the most:** about 32 times the usual orders, and 254 million cedis of extra takings for 57 million in discounts, over 18 sales.
 - **Phones and accessories gain the least:** about 10 times the usual orders, and the most discount for each cedi of extra takings (19 million in discounts for 59 million extra, over 13 sales).
 - **Fashion and groceries sit between them;** groceries bring small sums (6 million cedis extra over 22 sales).
-- **Black Friday is the weakest promotion for its size:** over a whole day, about 2.5 times an ordinary Friday's orders, against 10 to 32 times for a two-hour flash sale.
+- **Black Friday is the weakest promotion for its size:** over a whole day, about 2.5 times an ordinary Friday's orders (delivered and still-pending orders counted together), against 10 to 32 times for a two-hour flash sale.
 
 **How sure I am:** confident about the order and takings figures, which are checked against every record received. Not able to say whether any promotion made a profit, because the records hold no costs. The one thing that would change the picture: margins by category. If phone margins are much lower than the others, phone sales may be losing money despite their extra takings.
 

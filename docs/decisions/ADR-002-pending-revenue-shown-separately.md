@@ -21,6 +21,7 @@ In `promo_performance`:
 - `revenue_ghs` is the value of delivered lines only (quantity × unit price − discount).
 - `pending_revenue_ghs` is the value of pending lines, in its own column, next to it.
 - Cancelled and returned lines count as neither.
+- `orders` counts orders with at least one delivered or pending line. So `lift_orders` measures demand (orders placed and not cancelled or returned), while `lift_revenue` measures delivered value only: the two lifts describe different groups of orders on purpose, and the memo says which one each figure uses.
 
 The memo to Nana states plainly that pending revenue could not be verified, and that in the one month we can check, about 9 in 10 pending lines were later delivered.
 

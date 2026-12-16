@@ -24,6 +24,7 @@ TABLES = [
     settings.EVENTS_TABLE,
     settings.REJECTED_ROWS_TABLE,
     settings.PROMO_PERFORMANCE_TABLE,
+    settings.APPLIED_CORRECTIONS_TABLE,
     settings.RUN_LOG_TABLE,
 ]
 SNAPSHOT_RETENTION_DAYS = 30
@@ -37,10 +38,12 @@ CATALOG = settings.NAMESPACE.split(".")[0]
 
 
 def data_files(spark, table: str) -> int:
+    """How many data files the table's current version uses."""
     return spark.sql(f"SELECT COUNT(*) AS n FROM {table}.files").first()["n"]
 
 
 def row_count(spark, table: str) -> int:
+    """How many rows the table's current version holds."""
     return spark.table(table).count()
 
 

@@ -1,7 +1,11 @@
-"""Definitions of the curated tables, and the shared way of recording rejected rows.
+"""Definitions of the tables that jobs append to or partly replace, and the shared
+way of recording rejected rows.
 
-Every curated table is created here, with its columns, types and partitioning,
-so its shape is written in one place. Jobs call ensure_tables() before writing.
+order_lines, events, rejected_rows and run_log are created here, with their columns,
+types and partitioning, so their shape is written in one place; jobs call
+ensure_tables() before writing. products, promotions, promo_performance and
+applied_corrections are rebuilt whole on every run (createOrReplace), so their shape
+is the select in the job that builds them.
 """
 
 import settings

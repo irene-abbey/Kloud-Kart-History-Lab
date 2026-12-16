@@ -8,7 +8,7 @@ before, so a failed run can be rerun from the start, or from the failed stage
 with --from-stage.
 
 Usage:
-    spark-submit run_pipeline.py --dataset dev
+    KK_NAMESPACE=lake.kloudkart_dev spark-submit run_pipeline.py --dataset dev
     spark-submit run_pipeline.py --dataset history --month 2025-11
     spark-submit run_pipeline.py --dataset history --from-stage load_events
 """

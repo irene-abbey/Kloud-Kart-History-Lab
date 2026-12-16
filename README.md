@@ -9,7 +9,7 @@ Kloud Kart's analyst Adwoa has a Pandas script that answers "did the promotion w
 1. **Data diagnosis:** [`docs/data_findings.md`](docs/data_findings.md). 15 problems in the raw exports, ranked by danger to the promotion decision, what looked wrong but isn't, and the row reconciliation. Evidence in [`work/notebooks/explore.ipynb`](work/notebooks/explore.ipynb).
 2. **A working pipeline:** [`work/jobs/`](work/jobs). Seven stages run from one script, `run_pipeline.py`. Every raw row ends up either in a curated table or in `rejected_rows` with its reason.
 3. **Decision notes:** [`docs/decisions/`](docs/decisions). Six ADRs: sale time, pending revenue, baseline and reliability, partitioning, corrections, and whether Spark is justified.
-4. **Measurement report:** [`docs/runtime_report.md`](docs/runtime_report.md). The Pandas baseline against Spark, full rebuild and one-month timings against the targets, peak memory, and each tuning change with its before and after.
+4. **Measurement report:** [`docs/runtime_report.md`](docs/runtime_report.md). The Pandas baseline against Spark, full rebuild and one-month timings against the targets, peak memory, and each tuning change with its before and after. The full rebuild takes 20 min 18 s, missing its 20-minute target by 18 s; one month's loads take 1 min 48 s, within 3 minutes, but the whole month run takes 7 min 19 s.
 5. **Memo to Nana:** [`docs/memo_to_nana.md`](docs/memo_to_nana.md). One page, in her language.
 6. **Improvement beyond the brief:** [`docs/improvement.md`](docs/improvement.md).
 
@@ -17,7 +17,8 @@ Operations: [`runbooks/recovery.md`](runbooks/recovery.md) is for whoever is on 
 
 ## Folder layout
 
-- `work/jobs/`: the pipeline. Shared code: `settings.py` (paths, table names, history period, the Spark session), `schemas.py` (every source's schema and the schema contract), `tables.py` (every curated table's definition, and how rejected rows are stored). One file per stage, plus `run_pipeline.py` and the clean-up tool `remove_orphan_files.py`.
+- `work/jobs/`: the pipeline. Shared code: `settings.py` (paths, table names, history period, the Spark session), `schemas.py` (every source's schema and the schema contract), `tables.py` (the definitions of the tables jobs append to or partly replace, and how rejected rows are stored). One file per stage, plus `run_pipeline.py` and the operations tools `remove_orphan_files.py`, `table_history.py` and `rollback.py` (used by the runbook).
+- `tests/`: unit tests of the checks and rules that decide what is kept (run with `pytest`). `.github/workflows/ci.yml` runs the style checks and the tests on every push.
 - `work/notebooks/`: the exploration notebook behind the data findings.
 - `docs/`: the written deliverables: data findings, decision records (`docs/decisions/`), measurement report, memo and improvement.
 - `runbooks/`: the recovery runbook for whoever is on call. `postmortems/`: one blameless post-mortem per drill.
@@ -55,6 +56,7 @@ spark-submit run_pipeline.py --dataset history
 ```
 
 - One month only: `spark-submit run_pipeline.py --dataset history --month 2025-11`.
+- The 2% practice copy, in its own tables (`lake.kloudkart_dev`): `KK_NAMESPACE=lake.kloudkart_dev spark-submit run_pipeline.py --dataset dev`.
 - Restart from a failed stage: `spark-submit run_pipeline.py --dataset history --from-stage <stage>`.
 - Access while running: JupyterLab at `http://localhost:8888/lab?token=<your JUPYTER_TOKEN>`, the Spark UI at `http://localhost:4040`.
 - Stop the environment: `docker compose down`. Never add `-v`: it deletes the generated data and every curated table.
@@ -64,7 +66,9 @@ Versions: Python and every library are pinned in `.python-version` and `requirem
 
 ## Testing
 
-The pipeline tests itself on every run: the `reconcile` stage checks that every raw row is either in a curated table or rejected with a reason, that keys are unique, that every order line refers to a known product and promotion, and that no promotion line is left with a 0.00 discount. If any check fails, the run stops before the report is built. To test a change quickly, run the whole pipeline on the 2% copy (`--dataset dev`, about 4 minutes), then rerun on `history`, because both write the same tables.
+The pipeline tests itself on every run: the `reconcile` stage checks that every raw row is either in a curated table or rejected with a reason, that keys are unique, that every order line refers to a known product and promotion, and that no promotion line is left with a 0.00 discount. If any check fails, the run stops before the report is built. To test a change quickly, run the whole pipeline on the 2% copy (about 4 minutes, in its own namespace; see Running it), then on `history`.
+
+Unit tests: `pip install -r requirements-dev.txt`, then `pytest` from the repository root. They check the rules that decide what is kept: the latest export of an order line decides even when it fails a check, which corrections are applied, which promotions overlap, and that the dev copy cannot write to the history tables. A local Spark session is started for them, so Java must be installed. The same checks run on every push (`.github/workflows/ci.yml`).
 
 Code style: install the pinned version with `pip install -r requirements-dev.txt`, then run `ruff check .` and `ruff format --check .` from the repository root (rules in `ruff.toml`).
 
@@ -74,6 +78,7 @@ Code style: install the pinned version with `pip install -r requirements-dev.txt
 - 107,923,388 raw events: 107,493,310 curated, 430,078 rejected (429,495 repeated copies, 583 outside the history period).
 - 1,891 corrections: 1,884 applied, 7 rejected (5 refunds for orders that don't exist, 2 copies).
 - 74 promotions, 72 with enough data to judge.
+- Targets: full rebuild 20 min 18 s, missing the 20-minute target by 18 s; one month's loads 1 min 48 s, within 3 minutes; the whole one-month run 7 min 19 s, because the checks and the report run on the whole history (`docs/runtime_report.md`).
 
 ## Tested on
 
@@ -103,6 +108,7 @@ All tables are in the Iceberg catalog `lake`, namespace `kloudkart`. Counts are 
   - `app_version`: only the Android and iOS apps record it. It is empty on every old-platform event (35,338,131) and on the new platform's desktop and mobile web events (32,641,518).
 - **`products`:** one row per product (key: `product_id`), 1,200 rows.
 - **`promotions`:** one row per promotion (key: `promo_code`), 74 rows.
-- **`promo_performance`:** one row per promotion (key: `promo_code`), 74 rows. `reliability_note` is empty for the 72 reliable promotions. FS2410A has no baseline and no lift: it started on 7 October 2024, six days into the history, so there are no earlier weeks to compare it with, and it is marked unreliable.
+- **`promo_performance`:** one row per promotion (key: `promo_code`), 74 rows. `orders` counts orders with a delivered or pending line, while `revenue_ghs` counts delivered lines only (ADR-002). `reliability_note` is empty for the 72 reliable promotions. `overlaps_with` lists other promotions running in the same hours on the same products, whose results share those orders. FS2410A has no baseline and no lift: it started on 7 October 2024, six days into the history, so there are no earlier weeks to compare it with, and it is marked unreliable.
 - **`rejected_rows`:** one row per raw row left out of a curated table, with `source`, the `reason` and the original row as JSON, 650,896 rows (220,811 order lines, 430,078 events, 7 corrections).
+- **`applied_corrections`:** one row per correction applied by `apply_corrections` (key: `order_id` + `line_no`), with the discount it set; `reconcile` checks the corrections against this list.
 - **`run_log`:** one row per stage per run (key: `run_id` + `stage`), with its status, counts and, if it failed, a short error.

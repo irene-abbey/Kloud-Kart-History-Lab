@@ -34,6 +34,7 @@ def raw_parquet_rows(folder: str, versions: dict) -> int:
 
 
 def rejected_rows(spark, source: str) -> int:
+    """How many rows rejected_rows holds for one source."""
     return spark.table(settings.REJECTED_ROWS_TABLE).filter(F.col("source") == source).count()
 
 
@@ -66,15 +67,21 @@ def run(spark, dataset: str) -> dict:
         .schema(schemas.spark_schema(schemas.CORRECTION_COLUMNS))
         .csv(f"{base}/corrections/finance_corrections.csv")
     )
-    applied = (
-        corrections.dropDuplicates(["order_id", "line_no", "correct_discount_ghs"])
-        .join(orders, ["order_id", "line_no"])
-        .filter(F.col("discount_ghs") == F.col("correct_discount_ghs"))
-        .count()
-    )
+    # The applied list comes from apply_corrections itself, so a rejected correction
+    # whose value happens to match a line is not counted as applied.
+    applied = spark.table(settings.APPLIED_CORRECTIONS_TABLE)
     counts["raw_corrections"] = corrections.count()
     must_equal(
-        "corrections_applied_plus_rejected", applied + rejected_rows(spark, "corrections"), counts["raw_corrections"]
+        "corrections_applied_plus_rejected",
+        applied.count() + rejected_rows(spark, "corrections"),
+        counts["raw_corrections"],
+    )
+    must_equal(
+        "applied_corrections_not_in_order_lines",
+        applied.join(orders, ["order_id", "line_no"], "left")
+        .filter(F.col("discount_ghs").isNull() | (F.col("discount_ghs") != F.col("correct_discount_ghs")))
+        .count(),
+        0,
     )
 
     # 3. Keys are unique.

@@ -5,6 +5,8 @@ Fixes from data_findings.md:
   later; both become the same whole number.
 - finding 1: November 2025 was exported twice; only the latest export of each
   order line is kept, and the older copy is recorded as rejected.
+Run on its own, this stage puts back the exported discounts, so apply_corrections
+must run after it; run_pipeline.py does both in order.
 Rows that fail a check are kept out of the table and stored in rejected_rows
 with the reason, so every raw row is accounted for.
 """
@@ -100,27 +102,37 @@ def reject_reason():
     )
 
 
+def split_latest(rows: DataFrame) -> tuple[DataFrame, DataFrame]:
+    """Return (clean rows, rejected rows) from rows that carry a reason column.
+
+    The latest export of each order line decides (finding 1): it is ranked first,
+    before any check, so if the latest export fails a check the line is rejected
+    rather than an older, out-of-date export being loaded in its place. Every older
+    export is rejected as superseded. Rows without a key can't be ranked and are
+    rejected with their own reason.
+    """
+    has_key = F.col("order_id").isNotNull() & F.col("line_no").isNotNull()
+    latest_first = Window.partitionBy("order_id", "line_no").orderBy(
+        F.col("exported_at").desc(), F.col("export_date").desc()
+    )
+    ranked = rows.withColumn("export_rank", F.when(has_key, F.row_number().over(latest_first)).otherwise(1))
+    latest = ranked.filter(F.col("export_rank") == 1)
+    clean = latest.filter(F.col("reason").isNull()).select(*COLUMNS)
+    failed = latest.filter(F.col("reason").isNotNull())
+    superseded = ranked.filter(F.col("export_rank") > 1).withColumn(
+        "reason", F.lit("superseded by a later export of the same order line")
+    )
+    rejected = failed.unionByName(superseded).select("record_month", "reason", "record")
+    return clean, rejected
+
+
 def build(spark, base: str, month: str | None = None):
     """Return (clean order lines, rejected rows, raw row count) for all months or one month."""
     rows = read_exports(spark, base)
     if month:
         rows = rows.filter(F.col("record_month") == month)
     rows = rows.withColumn("reason", reject_reason())
-
-    passed = rows.filter(F.col("reason").isNull())
-    failed = rows.filter(F.col("reason").isNotNull())
-
-    # Keep the latest export of each order line (finding 1).
-    latest_first = Window.partitionBy("order_id", "line_no").orderBy(
-        F.col("exported_at").desc(), F.col("export_date").desc()
-    )
-    ranked = passed.withColumn("export_rank", F.row_number().over(latest_first))
-    clean = ranked.filter(F.col("export_rank") == 1).select(*COLUMNS)
-    superseded = ranked.filter(F.col("export_rank") > 1).withColumn(
-        "reason", F.lit("superseded by a later export of the same order line")
-    )
-
-    rejected = failed.unionByName(superseded.drop("export_rank")).select("record_month", "reason", "record")
+    clean, rejected = split_latest(rows)
     return clean, rejected, rows.count()
 
 
@@ -159,4 +171,7 @@ if __name__ == "__main__":
 
     spark = settings.get_spark("load_order_lines")
     print("load_order_lines finished:", run(spark, args.dataset, args.month))
+    # Reloading order lines puts back the discounts as exported, which undoes Finance's
+    # corrections on those lines until apply_corrections runs again.
+    print("Order lines now hold the exported discounts. Run apply_corrections.py next, or use run_pipeline.py.")
     spark.stop()

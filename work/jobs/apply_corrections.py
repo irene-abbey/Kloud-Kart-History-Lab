@@ -7,7 +7,9 @@ Fixes from data_findings.md:
 - finding 12: two corrections are listed twice; one copy is applied, the other rejected.
 - finding 11: refund corrections point to order lines that don't exist, and a refund is
   not a promotion discount; they are rejected with the reason and listed for Finance.
-Every correction is either applied or stored in rejected_rows with the reason.
+Every correction is either applied or stored in rejected_rows with the reason. The
+applied ones are also listed in applied_corrections, so reconcile.py checks the
+corrections against what was actually applied, not against matching values.
 Rerunning gives the same result: each correction sets a value, it never adds to one.
 """
 
@@ -112,6 +114,10 @@ def run(spark, dataset: str) -> dict:
         WHEN MATCHED THEN UPDATE SET line.discount_ghs = fix.correct_discount_ghs
     """)
     rejected_count = tables.replace_rejected(spark, rejected, SOURCE)
+    # The list of what was applied, replaced whole each run, for reconcile.py.
+    apply.withColumn("applied_at", F.current_timestamp()).writeTo(settings.APPLIED_CORRECTIONS_TABLE).using(
+        "iceberg"
+    ).createOrReplace()
 
     # Check the MERGE: every applied correction must now be the line's discount.
     now_correct = (

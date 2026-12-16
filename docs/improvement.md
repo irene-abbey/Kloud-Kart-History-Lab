@@ -33,4 +33,4 @@ The brief asks for curated tables and for a recovery when a job is stopped part 
 
 ## What I would do next
 
-Give `dev` its own namespace (for example `lake.kloudkart_dev`). Today a practice run on the small copy replaces the full-history tables Adwoa queries; the runbook warns about it, but a warning is weaker than making it impossible.
+Done since: `dev` now has its own namespace, `lake.kloudkart_dev`, and the pipeline refuses to run the dev copy against the history tables (`settings.source_path`), so a practice run can no longer replace what Adwoa queries.

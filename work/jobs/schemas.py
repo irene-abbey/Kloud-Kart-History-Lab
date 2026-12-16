@@ -191,7 +191,7 @@ def check_csv_header(path: str, columns: list) -> None:
     if not os.path.isfile(path):
         raise SchemaContractError(f"Missing file {path}.")
     with open(path, encoding="utf-8") as handle:
-        header = handle.readline().strip().lstrip("﻿").split(",")
+        header = handle.readline().strip().lstrip("\ufeff").split(",")
     expected = [column[0] for column in columns]
     if header != expected:
         raise SchemaContractError(

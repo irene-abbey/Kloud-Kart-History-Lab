@@ -1,0 +1,27 @@
+# Runs the style checks and the tests on every push and pull request.
+name: checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install the pinned tools
+        run: pip install -r requirements-dev.txt
+      - name: Style
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Tests
+        run: pytest -q
