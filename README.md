@@ -87,8 +87,9 @@ Checked with a repository linter built from AmaliTech's sloppiness reviews (`de-
 - **Image tags flagged in `docker-compose.yml`:** the compose file is the lab's own, kept unchanged so measurements are comparable; the flagged lines refer to one pinned image tag through a YAML alias. No healthchecks are added for the same reason.
 - **The word pending flagged as a stale status:** here it is an order status in the data, not an unfinished task.
 - **Notebook outputs kept:** `docs/data_findings.md` cites them as evidence, so they stay exactly as run.
-- **Commit messages before 15 December do not use the `type: description` form:** history is already pushed and is not rewritten; later commits use it.
+- **Commit messages that do not use the `type: description` form:** the commits before 15 December, and `31d10de` (fixes) on 15 December, which set the ruff target to Python 3.13 and removed the Use of AI section by mistake; the section is restored. History is already pushed and is not rewritten; every other commit from 15 December uses the form.
 - **Bundle files (`generate_history.py`, `analyst_promo_report.py`):** the lab's own, kept unchanged and excluded from the style rules in `ruff.toml`.
+- **Warnings judged acceptable:** `combined` in `load_events.py` and `rows` in `load_order_lines.py` are each one table built up step by step, so the name keeps one meaning; the safe-to-rerun claims are backed by the reruns in `docs/runtime_report.md`; the container limits match the brief (Spark 4 CPUs, 6 GB); the status values also appear in the lab's data generator, which is not part of the pipeline; the runbook's section references are not legal text.
 
 ## Tables
 
