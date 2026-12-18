@@ -47,6 +47,51 @@ MAX_FOLDER_LAG_DAYS = 7
 # what looked wrong but isn't). Set explicitly so results don't depend on the machine.
 SESSION_TIME_ZONE = "UTC"
 
+# One pipeline run at a time on the lake. run_pipeline holds this file while it runs,
+# and the tools that change tables (rollback.py, remove_orphan_files.py --delete)
+# refuse to start while it exists. A run that is killed outright (kill -9, the machine
+# switched off) leaves it behind: runbooks/recovery.md, section 6, says how to confirm
+# that nothing is running and remove it.
+RUN_LOCK = "/home/jovyan/lake/pipeline.lock"
+
+
+class RunInProgressError(RuntimeError):
+    """Another pipeline run holds the lake, or left its lock behind."""
+
+
+def acquire_run_lock(description: str) -> None:
+    """Create the run lock, or stop if it already exists. Creating it is one step, so two
+    runs that start at the same moment cannot both get it."""
+    try:
+        handle = os.open(RUN_LOCK, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        raise RunInProgressError(_lock_message()) from None
+    with os.fdopen(handle, "w") as lock:
+        lock.write(description)
+
+
+def release_run_lock() -> None:
+    """Remove the run lock. Missing is fine: there is nothing to release."""
+    try:
+        os.remove(RUN_LOCK)
+    except FileNotFoundError:
+        pass
+
+
+def refuse_if_run_in_progress() -> None:
+    """Stop a tool that changes tables while a run holds the lake."""
+    if os.path.exists(RUN_LOCK):
+        raise RunInProgressError(_lock_message())
+
+
+def _lock_message() -> str:
+    with open(RUN_LOCK) as lock:
+        holder = lock.read().strip()
+    return (
+        f"A pipeline run holds the lake ({holder}). Wait for it to finish. If it was killed, confirm that "
+        f"nothing is running, then remove {RUN_LOCK} (runbooks/recovery.md, section 6)."
+    )
+
 
 def source_path(dataset: str) -> str:
     """Return the folder of one generated dataset, or stop if the name is unknown or
@@ -68,6 +113,13 @@ def check_month(month: str) -> str:
     if not HISTORY_START[:7] <= month < HISTORY_END[:7]:
         raise ValueError(f"Month {month} is outside the history ({HISTORY_START} to {HISTORY_END}, not included).")
     return month
+
+
+def month_bounds(month: str) -> tuple[str, str]:
+    """The first day of a month and of the month after it, for example ('2025-11-01', '2025-12-01')."""
+    year, number = int(month[:4]), int(month[5:])
+    following = f"{year + 1}-01" if number == 12 else f"{year}-{number + 1:02d}"
+    return f"{month}-01", f"{following}-01"
 
 
 def get_spark(app_name: str) -> SparkSession:

@@ -17,6 +17,7 @@ def main() -> None:
     parser.add_argument("table", help="table name without the namespace, for example order_lines")
     parser.add_argument("snapshot_id", type=int, help="the snapshot to return to, from table_history.py")
     args = parser.parse_args()
+    settings.refuse_if_run_in_progress()
     spark = settings.get_spark("rollback")
     table = f"{settings.NAMESPACE}.{args.table}"
     catalog = settings.NAMESPACE.split(".")[0]

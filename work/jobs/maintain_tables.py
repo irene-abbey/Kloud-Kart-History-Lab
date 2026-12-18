@@ -9,7 +9,8 @@ For every curated table:
   corrections (the MERGE) can still be compared within that time.
 - rewrite_manifests: tidies the small index files Iceberg uses to find data files.
 None of these change the rows in a table; they change how the rows are stored. It runs last,
-after the report is built, so a maintenance problem can never hold up the numbers.
+after the report is built, so a maintenance problem can never hold up the numbers. A
+one-month run skips it; the next full run tidies the files that month added.
 """
 
 import argparse

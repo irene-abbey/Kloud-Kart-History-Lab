@@ -8,8 +8,8 @@ and lists the difference. Nothing is deleted unless --delete is given.
 
 Iceberg's own remove_orphan_files procedure refuses to touch files younger than 24
 hours, to protect writes still in progress. This script is for the hour after a
-failure, so it carries the same protection as a rule instead: run it only when no
-pipeline run is in progress (runbooks/recovery.md, section 6).
+failure, so it carries the same protection another way: --delete refuses to run while
+the pipeline's run lock exists (settings.RUN_LOCK, runbooks/recovery.md, section 6).
 
 Usage:
     spark-submit remove_orphan_files.py --table events
@@ -66,6 +66,8 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
 
+    if args.delete:
+        settings.refuse_if_run_in_progress()
     spark = settings.get_spark("remove_orphan_files")
     table = TABLES[args.table]
     orphans = find_orphans(spark, table)

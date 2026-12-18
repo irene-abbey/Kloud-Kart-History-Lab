@@ -20,7 +20,10 @@ from pyspark.sql import DataFrame, Window
 from pyspark.sql import functions as F
 
 SOURCE = "orders"
-KNOWN_STATUSES = ["delivered", "pending", "cancelled", "returned"]
+# The order statuses, defined once: build_promo_performance.py imports DELIVERED and PENDING.
+DELIVERED = "delivered"
+PENDING = "pending"
+KNOWN_STATUSES = [DELIVERED, PENDING, "cancelled", "returned"]
 KNOWN_CHANNELS = ["web", "app", "whatsapp"]
 TEXT_CUSTOMER_ID = r"^C[0-9]{7}$"
 

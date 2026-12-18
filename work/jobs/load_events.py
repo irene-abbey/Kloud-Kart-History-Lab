@@ -25,6 +25,8 @@ from pyspark.sql.types import DateType, IntegerType
 SOURCE = "events"
 
 # Raw event name on either platform -> curated name. The only place names are mapped.
+PESEWAS_PER_CEDI = 100  # the new platform stores prices in pesewas (finding 14)
+
 EVENT_TYPE_NAMES = {
     "page_view": "view",
     "view": "view",
@@ -135,7 +137,7 @@ def curated_values(rows: DataFrame) -> DataFrame:
             "curated_price",
             F.coalesce(
                 F.round("price_ghs", 2).cast(schemas.MONEY),
-                (F.col("price_pesewas").cast("decimal(18, 0)") / 100).cast(schemas.MONEY),
+                (F.col("price_pesewas").cast("decimal(18, 0)") / PESEWAS_PER_CEDI).cast(schemas.MONEY),
             ),
         )
         # 0 marks a guest on the new platform; empty marks a guest on the old one.
@@ -168,16 +170,16 @@ def count_raw(rows: DataFrame, month: str | None = None) -> int:
     too_late = (F.col("folder_date") < month_start) | (
         F.col("folder_date") > F.date_add(F.last_day("event_ts"), settings.MAX_FOLDER_LAG_DAYS)
     )
-    result = rows.agg(
+    raw_counts = rows.agg(
         F.count("*").alias("raw"),
         F.sum(F.when(F.col("event_ts").isNotNull() & too_late, 1).otherwise(0)).alias("outside_lag"),
     ).first()
-    if result["outside_lag"]:
+    if raw_counts["outside_lag"]:
         raise ValueError(
-            f"{result['outside_lag']} events arrived in a folder outside their month's reading window. "
+            f"{raw_counts['outside_lag']} events arrived in a folder outside their month's reading window. "
             "A one-month rerun would miss them. Raise MAX_FOLDER_LAG_DAYS in settings.py and rerun."
         )
-    return result["raw"]
+    return raw_counts["raw"]
 
 
 def build(spark, base: str, month: str | None = None):

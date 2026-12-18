@@ -54,7 +54,7 @@ The prompt must end in `~/work/jobs$`. Then one of:
 How long a healthy run takes, measured on 14 and 15 December 2026 (every run and the tuning are in `docs/runtime_report.md`):
 
 - **Whole history, all stages:** about 20 minutes. Per stage: `load_reference` 10 s, `load_order_lines` 1 to 2 min, `apply_corrections` 25 s, `load_events` 14 min, `reconcile` 2 to 4 min, `build_promo_performance` 1 min 30 s to 2 min, `maintain_tables` 15 s.
-- **One month (`--month`):** about 7 minutes. `load_order_lines` 35 s and `load_events` 1 min 15 s; the rest is `reconcile` and the report, which always run on the whole history.
+- **One month (`--month`):** `load_order_lines` about 35 s and `load_events` about 1 min 15 s. `reconcile` checks that month's event ids (every other check still covers whole tables), the report rebuilds only the promotions whose hours or baseline hours touch the month, and `maintain_tables` is skipped (logged as `skipped (month run)`); the next full run does it. Measured time: TO BE MEASURED.
 - **Dev copy, all stages:** about 4 minutes.
 
 ## 4. Check that it worked
@@ -92,7 +92,13 @@ On the full history, a correct run gives: order lines 5,089,479 loaded and 220,8
 
 - In the terminal running it, press **Ctrl+C once** and wait for the prompt.
 - If it does not stop within a minute, from PowerShell: `docker compose exec spark pkill -f run_pipeline.py`
-- Then check nothing is still running: `docker compose exec spark pgrep -f spark-submit` prints nothing.
+- Then check nothing is still running: `docker compose exec spark pgrep -af run_pipeline.py` prints nothing. (Search for `run_pipeline.py`, not `spark-submit`: once started, the Java process no longer has `spark-submit` in its name, so that search finds nothing even while a run is going.)
+
+**The run lock.** While a run is going, it holds `/home/jovyan/lake/pipeline.lock`, which says which run it is. A second run refuses to start, and `rollback.py` and `remove_orphan_files.py --delete` refuse to change anything, with the message `A pipeline run holds the lake`. A run that ends, fails or is stopped with Ctrl+C removes the lock itself. A run killed outright (`pkill -9`, the machine switched off) cannot, so the lock stays behind. Then, and only after the check above shows nothing running, remove it:
+
+```
+docker compose exec spark rm /home/jovyan/lake/pipeline.lock
+```
 
 Stopping mid-write is safe for the curated tables. Each table changes in one commit: until the commit, readers see the previous version; after it, the new one. A stop part way through a write leaves the table exactly as it was before that write, plus some unused files on disk (section 7, step 5).
 
@@ -110,7 +116,7 @@ spark-submit table_history.py order_lines
 
    Compare the last `made_current_at` with the time the failed run started (its `run_id` is its start time in UTC). If the last commit is older than the run, the stopped write never committed: nobody could have seen a half-written result, and the table is as it was before the run. If there is a commit during the run, that stage finished its write before it stopped.
 4. **Restart from the failed stage:** `spark-submit run_pipeline.py --dataset history --from-stage <stage>`. Every stage replaces what it wrote, so rerunning a stage whose write did finish is also safe. Then check the run as in section 4. `reconcile` must pass.
-5. **Clean up what the stopped run left on disk.** Only when no run is in progress (section 6, last check). First list, then delete:
+5. **Clean up what the stopped run left on disk.** Only when no run is in progress (section 6). `--delete` refuses while the run lock exists; after a killed run, remove the lock first, as section 6 says. First list, then delete:
 
 ```
 spark-submit remove_orphan_files.py --table events
@@ -138,7 +144,7 @@ From PowerShell: `docker compose --profile history up -d spark-history`, then op
 Every change to a curated table is kept as a snapshot for 30 days (at least the last 10).
 
 **Safe to roll back when:** a stage wrote wrong data and you have a snapshot from before it, and no run is in progress.
-**Not safe when:** a run is in progress; or the snapshot you want is from before a later correct change you still need (rolling back undoes every change after it, including corrections); or the table is `rejected_rows` or `run_log` alone without the table it belongs to (they must match their curated table). In those cases, rerun the stage instead: it rebuilds the table correctly.
+**Not safe when:** a run is in progress (`rollback.py` refuses while the run lock exists, section 6); or the snapshot you want is from before a later correct change you still need (rolling back undoes every change after it, including corrections); or the table is `rejected_rows` or `run_log` alone without the table it belongs to (they must match their curated table). In those cases, rerun the stage instead: it rebuilds the table correctly.
 
 1. List the table's snapshots with `table_history.py` (section 7, step 3) and choose the `snapshot_id` from just before the bad change.
 2. Check what it holds before using it, for example: `SELECT COUNT(*) FROM lake.kloudkart.order_lines VERSION AS OF <snapshot_id>`.

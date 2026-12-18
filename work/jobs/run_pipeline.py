@@ -14,6 +14,7 @@ Usage:
 """
 
 import argparse
+import os
 import sys
 import traceback
 from datetime import UTC, datetime
@@ -28,20 +29,22 @@ import reconcile
 import settings
 import tables
 
-# (stage name, function, whether it can process a single month).
-# Reference tables are small and have no months, so they are always loaded in full.
-# Corrections always run in full after the order lines, so a one-month rerun of the
-# order lines gets its corrections back. Reconcile always checks the whole of every table, and the
-# promotion report is always rebuilt in full, because a baseline reaches back 4 weeks.
+# (stage name, function, what it does in a one-month run):
+# - "month": processes only that month (the loads), or only what that month can change
+#   (reconcile checks that month's event ids; the report rebuilds the promotions whose
+#   hours or baseline hours touch the month).
+# - "full": always runs in full. Reference tables are small and have no months, and the
+#   corrections must follow any reload of order lines.
+# - "skip": not run in a month run. Maintenance only tidies files; the next full run does it.
 # Maintenance runs last, so it can never hold up the numbers.
 STAGES = [
-    ("load_reference", load_reference.run, False),
-    ("load_order_lines", load_order_lines.run, True),
-    ("apply_corrections", apply_corrections.run, False),
-    ("load_events", load_events.run, True),
-    ("reconcile", reconcile.run, False),
-    ("build_promo_performance", build_promo_performance.run, False),
-    ("maintain_tables", maintain_tables.run, False),
+    ("load_reference", load_reference.run, "full"),
+    ("load_order_lines", load_order_lines.run, "month"),
+    ("apply_corrections", apply_corrections.run, "full"),
+    ("load_events", load_events.run, "month"),
+    ("reconcile", reconcile.run, "month"),
+    ("build_promo_performance", build_promo_performance.run, "month"),
+    ("maintain_tables", maintain_tables.run, "skip"),
 ]
 STAGE_NAMES = [name for name, _, _ in STAGES]
 
@@ -66,36 +69,56 @@ def log_stage(spark, run_id, stage_no, stage, dataset, month, status, started, f
     spark.createDataFrame(row, spark.table(settings.RUN_LOG_TABLE).schema).writeTo(settings.RUN_LOG_TABLE).append()
 
 
+MAX_ERROR_CHARS = 500  # enough for the cause; the full trace is printed in the terminal
+
+
 def short_error(error: Exception) -> str:
     """The error type and its first lines, without the Java stack trace, for the run log."""
     lines = [line.strip() for line in str(error).splitlines()]
     skip = ("at ", "...", "Suppressed:")
     message = " ".join(line for line in lines if line and not line.startswith(skip))
-    return f"{type(error).__name__}: {message}"[:500]
+    return f"{type(error).__name__}: {message}"[:MAX_ERROR_CHARS]
 
 
 def run(spark, dataset: str, month: str | None = None, from_stage: str | None = None) -> bool:
-    """Run the stages in order. Returns True if every stage that ran succeeded."""
+    """Run the stages in order, holding the run lock. Returns True if every stage that ran succeeded."""
     settings.source_path(dataset)  # stops early on an unknown dataset
     if month:
         settings.check_month(month)
-    tables.ensure_tables(spark)
-
     run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    settings.acquire_run_lock(f"run {run_id}, dataset {dataset}, month {month or 'all'}, process {os.getpid()}")
+    try:
+        tables.ensure_tables(spark)
+        return run_stages(spark, run_id, dataset, month, from_stage)
+    finally:
+        settings.release_run_lock()
+
+
+def run_stages(spark, run_id: str, dataset: str, month: str | None, from_stage: str | None) -> bool:
+    """The stages themselves, logged one by one. Called by run() once it holds the run lock."""
     first = STAGE_NAMES.index(from_stage) if from_stage else 0
     print(
         f"Run {run_id}: dataset {dataset}, {f'month {month}' if month else 'all months'}, "
         f"stages {', '.join(STAGE_NAMES[first:])}"
     )
 
-    for stage_no, (stage, job, monthly) in enumerate(STAGES, start=1):
+    for stage_no, (stage, job, in_month_run) in enumerate(STAGES, start=1):
         now = datetime.now(UTC)
         if stage_no <= first:
             log_stage(spark, run_id, stage_no, stage, dataset, month, "skipped (--from-stage)", now)
             continue
+        if month and in_month_run == "skip":
+            log_stage(spark, run_id, stage_no, stage, dataset, month, "skipped (month run)", now)
+            print(f"Stage {stage} skipped: not part of a one-month run.")
+            continue
 
         try:
-            counts = job(spark, dataset, month) if monthly else job(spark, dataset)
+            counts = job(spark, dataset, month) if month and in_month_run == "month" else job(spark, dataset)
+        except KeyboardInterrupt:
+            # Ctrl+C: record where the run stopped before stopping, so run_log shows it.
+            log_stage(spark, run_id, stage_no, stage, dataset, month, "stopped (Ctrl+C)", now, datetime.now(UTC))
+            print(f"Stopped during {stage}. Restart with --from-stage {stage} (runbooks/recovery.md, section 7).")
+            raise
         except Exception as error:  # noqa: BLE001 - any failure must stop the run and be logged, whatever its type
             traceback.print_exc()
             finished = datetime.now(UTC)

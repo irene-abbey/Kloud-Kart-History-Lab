@@ -7,6 +7,12 @@ Two kinds of checks:
   with no matching order line). They go into the run log with the other counts.
 Raw rows are counted from the files' own metadata (Parquet footers), so recounting
 100 million events takes seconds, not a full read.
+
+A one-month run (--month) checks the event ids of that month only, and skips the
+reported-only purchase checks, because those are the two that read all 108 million
+events. Every other check still covers whole tables: they are quick, and a month's
+reload must not have changed anything outside it. A repeated event is always an exact
+copy (data_findings.md, finding 3), so both copies are in the same month.
 """
 
 import argparse
@@ -38,7 +44,7 @@ def rejected_rows(spark, source: str) -> int:
     return spark.table(settings.REJECTED_ROWS_TABLE).filter(F.col("source") == source).count()
 
 
-def run(spark, dataset: str) -> dict:
+def run(spark, dataset: str, month: str | None = None) -> dict:
     """Run every check. Returns the counts for the run log, or stops if a must-hold check fails."""
     base = settings.source_path(dataset)
     orders = spark.table(settings.ORDER_LINES_TABLE)
@@ -86,7 +92,11 @@ def run(spark, dataset: str) -> dict:
 
     # 3. Keys are unique.
     must_equal("repeated_order_line_keys", orders.count() - orders.select("order_id", "line_no").distinct().count(), 0)
-    must_equal("repeated_event_ids", events.count() - events.select("event_id").distinct().count(), 0)
+    checked_events = events
+    if month:
+        start, end = settings.month_bounds(settings.check_month(month))
+        checked_events = events.filter((F.col("event_ts") >= start) & (F.col("event_ts") < end))
+    must_equal("repeated_event_ids", checked_events.count() - checked_events.select("event_id").distinct().count(), 0)
 
     # 4. Order lines refer to things that exist.
     must_equal("order_lines_unknown_product", orders.join(products, "product_id", "left_anti").count(), 0)
@@ -107,13 +117,15 @@ def run(spark, dataset: str) -> dict:
         0,
     )
 
-    # 6. Reported only: purchases and orders that don't meet. A purchase event without an
-    # order line, or an order without a purchase event, is worth knowing but not wrong by itself.
-    purchase = load_events.EVENT_TYPE_NAMES["purchase"]
-    purchases = events.filter(F.col("event_type") == purchase).select("order_id").distinct()
-    order_ids = orders.select("order_id").distinct()
-    counts["purchases_without_order"] = purchases.join(order_ids, "order_id", "left_anti").count()
-    counts["orders_without_purchase"] = order_ids.join(purchases, "order_id", "left_anti").count()
+    # 6. Reported only, on full runs: purchases and orders that don't meet. A purchase event
+    # without an order line, or an order without a purchase event, is worth knowing but not
+    # wrong by itself.
+    if not month:
+        purchase = load_events.EVENT_TYPE_NAMES["purchase"]
+        purchases = events.filter(F.col("event_type") == purchase).select("order_id").distinct()
+        order_ids = orders.select("order_id").distinct()
+        counts["purchases_without_order"] = purchases.join(order_ids, "order_id", "left_anti").count()
+        counts["orders_without_purchase"] = order_ids.join(purchases, "order_id", "left_anti").count()
 
     if failures:
         raise ValueError("Reconciliation failed: " + "; ".join(failures) + ".")
@@ -123,8 +135,9 @@ def run(spark, dataset: str) -> dict:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Check the curated tables against the raw files and each other.")
     parser.add_argument("--dataset", choices=settings.DATASETS, default="history")
+    parser.add_argument("--month", help="Check the event ids of one month only, for example 2025-11.")
     args = parser.parse_args()
 
     spark = settings.get_spark("reconcile")
-    print("reconcile finished:", run(spark, args.dataset))
+    print("reconcile finished:", run(spark, args.dataset, args.month))
     spark.stop()

@@ -1,6 +1,7 @@
-"""Promotions that run at the same time on the same products are flagged on each other."""
+"""Overlapping promotions are flagged on each other, and the reseller is kept out of the measures."""
 
 from datetime import UTC, datetime
+from decimal import Decimal
 
 import build_promo_performance as bpp
 
@@ -21,3 +22,30 @@ def test_overlaps_are_found_by_category_and_store_wide_only(spark):
     )
     found = {r["promo_code"]: r["overlaps_with"] for r in bpp.concurrent_promotions(hours).collect()}
     assert found == {"BF": "FS-PH", "FS-PH": "BF"}
+
+
+def test_reseller_orders_are_reported_apart_from_the_promotion_measures(spark):
+    start = datetime(2025, 11, 20, 18, tzinfo=UTC)
+    promotions = spark.createDataFrame(
+        [("FS-NOV", "November sale", "Phones", 20, start, start.replace(hour=20))],
+        "promo_code string, promo_name string, category string, discount_pct int, starts_at timestamp, ends_at timestamp",
+    )
+    products = spark.createDataFrame([(1, "Phones")], "product_id int, category string")
+    sale = start.replace(minute=30)
+    events = spark.createDataFrame(
+        [("p-1", 1, "purchase", sale, "retail"), ("p-2", 1, "purchase", sale, "bulk")],
+        "event_id string, product_id int, event_type string, event_ts timestamp, order_id string",
+    )
+    lines = spark.createDataFrame(
+        [
+            ("retail", 1, 7, 1, 2, Decimal("100.00"), Decimal("10.00"), sale, "delivered"),
+            ("bulk", 1, bpp.RESELLER_CUSTOMER_IDS[0], 1, 150, Decimal("100.00"), Decimal("0.00"), sale, "delivered"),
+            ("guest", 1, None, 1, 1, Decimal("50.00"), Decimal("0.00"), sale, "delivered"),
+        ],
+        "order_id string, line_no int, customer_id long, product_id int, quantity int, "
+        "unit_price_ghs decimal(12,2), discount_ghs decimal(12,2), order_ts timestamp, status string",
+    )
+    row = bpp.build(lines, events, products, promotions).first()
+    # The retail order and the guest order count; the reseller's 150 units do not.
+    assert (row["orders"], row["revenue_ghs"]) == (2, Decimal("240.00"))
+    assert (row["reseller_orders"], row["reseller_revenue_ghs"]) == (1, Decimal("15000.00"))

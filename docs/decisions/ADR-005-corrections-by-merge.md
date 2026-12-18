@@ -4,7 +4,7 @@
 
 **Date:** 14 December 2026
 
-**Decision owner:** Irene Djagbley Abbey, data engineering
+**Decision owner:** Irene Djagbley Abbey, data engineer
 
 ## Context
 
