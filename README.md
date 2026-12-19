@@ -71,7 +71,7 @@ Versions: Python and every library are pinned in `.python-version` and `requirem
 
 The pipeline tests itself on every run: the `reconcile` stage checks that every raw row is either in a curated table or rejected with a reason, that keys are unique, that every order line refers to a known product and promotion, and that no promotion line is left with a 0.00 discount. If any check fails, the run stops before the report is built. To test a change quickly, run the whole pipeline on the 2% copy (about 4 minutes, in its own namespace; see Running it), then on `history`.
 
-Unit tests: `pip install -r requirements-dev.txt`, then `pytest` from the repository root. They check the rules that decide what is kept: the latest export of an order line decides even when it fails a check, which corrections are applied, which promotions overlap, and that the dev copy cannot write to the history tables. A local Spark session is started for them, so Java must be installed. The same checks run on every push (`.github/workflows/ci.yml`).
+Unit tests: `pip install -r requirements-dev.txt`, then `pytest` from the repository root. They check the rules that decide what is kept and how runs behave: the latest export of an order line decides even when it fails a check, which corrections are applied, which promotions overlap, that the reseller is kept out of the promotion measures, that a one-month run rebuilds only the promotions it can change and gives the same numbers as a full build, that a second run is refused while one holds the run lock, how `--from-stage` and `--to-stage` choose stages, and that the dev copy cannot write to the history tables. A local Spark session is started for them, so Java must be installed. The same checks run on every push (`.github/workflows/ci.yml`).
 
 Code style: install the pinned version with `pip install -r requirements-dev.txt`, then run `ruff check .` and `ruff format --check .` from the repository root (rules in `ruff.toml`).
 
@@ -80,13 +80,12 @@ Code style: install the pinned version with `pip install -r requirements-dev.txt
 - 5,310,290 raw order lines: 5,089,479 curated, 220,811 rejected (November 2025 sent twice).
 - 107,923,388 raw events: 107,493,310 curated, 430,078 rejected (429,495 repeated copies, 583 outside the history period).
 - 1,891 corrections: 1,884 applied, 7 rejected (5 refunds for orders that don't exist, 2 copies).
-- 74 promotions, 72 with enough data to judge.
-- 74 promotions in `promo_performance`; the 72 reliable ones took GHS 225.4 million more than the same hours in ordinary weeks against GHS 56.5 million of discounts, with the reseller account set aside (ADR-007).
+- 74 promotions, 72 with enough data to judge; the 72 reliable ones took GHS 225.4 million more than the same hours in ordinary weeks against GHS 56.5 million of discounts, with the reseller account set aside (ADR-007).
 - Targets: rebuilding the curated history 15 min 23 s (under 20 minutes) and one month 2 min 15 s (under 3 minutes). A whole run, adding the reconcile check, the report and maintenance, takes 20 to 22 minutes, and 2 min 53 s to 3 min 7 s for one month (`docs/runtime_report.md`).
 
 ## Tested on
 
-- Final code, commit `543cd18` (19 December 2026): full runs `20261219T114127Z`, `20261219T120130Z`, `20261219T122300Z` and `20261219T124507Z`; one-month runs `20261219T130627Z` and `20261219T130935Z`; the timed rebuild `20261219T141547Z` with its checks `20261219T143114Z`, and the timed month rebuild `20261219T143628Z` with its checks `20261219T143841Z`. Every stage succeeded and reconcile passed in each; the counts are the same in every run.
+- Final code, commit `543cd18` (19 December 2026); the next commit, `84d4500`, changed documents and moved `compare_promo.py` into `work/jobs` (used by hand for Drill 3, not by the pipeline): full runs `20261219T114127Z`, `20261219T120130Z`, `20261219T122300Z` and `20261219T124507Z`; one-month runs `20261219T130627Z` and `20261219T130935Z`; the timed rebuild `20261219T141547Z` with its checks `20261219T143114Z`, and the timed month rebuild `20261219T143628Z` with its checks `20261219T143841Z`. Every stage succeeded and reconcile passed in each; the counts are the same in every run.
 - The promotion figures in this README and in `docs/` are from `promo_performance` after run `20261219T143841Z`.
 
 ## Submission check

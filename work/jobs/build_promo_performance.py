@@ -84,16 +84,17 @@ def hourly_orders(order_lines: DataFrame, events: DataFrame, products: DataFrame
         .withColumn("delivered", F.col("status") == load_order_lines.DELIVERED)
         .withColumn("pending", F.col("status") == load_order_lines.PENDING)
     )
-    delivered = F.col("delivered") & ~F.col("reseller")
-    pending = F.col("pending") & ~F.col("reseller")
+    # retail_*: everyone except the reseller, whose lines are summed on their own below.
+    retail_delivered = F.col("delivered") & ~F.col("reseller")
+    retail_pending = F.col("pending") & ~F.col("reseller")
     counted = F.col("delivered") | F.col("pending")
 
     def per_hour(keys):
         return lines.groupBy(*keys).agg(
             F.countDistinct(F.when(counted & ~F.col("reseller"), F.col("order_id"))).alias("orders"),
-            F.sum(F.when(delivered, line_value).otherwise(0)).alias("revenue_ghs"),
-            F.sum(F.when(pending, line_value).otherwise(0)).alias("pending_revenue_ghs"),
-            F.sum(F.when(delivered, F.col("discount_ghs")).otherwise(0)).alias("discount_ghs"),
+            F.sum(F.when(retail_delivered, line_value).otherwise(0)).alias("revenue_ghs"),
+            F.sum(F.when(retail_pending, line_value).otherwise(0)).alias("pending_revenue_ghs"),
+            F.sum(F.when(retail_delivered, F.col("discount_ghs")).otherwise(0)).alias("discount_ghs"),
             F.countDistinct(F.when(counted & F.col("reseller"), F.col("order_id"))).alias("reseller_orders"),
             F.sum(F.when(F.col("delivered") & F.col("reseller"), line_value).otherwise(0)).alias(
                 "reseller_revenue_ghs"

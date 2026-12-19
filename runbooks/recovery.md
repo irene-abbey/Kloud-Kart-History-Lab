@@ -142,10 +142,10 @@ spark-submit remove_orphan_files.py --table events --delete
 - **`No ... passed the checks ... Stopped before writing`**: every row was rejected, so nothing was written. Look at `rejected_rows` for that source to see the reason; usually the wrong month or dataset.
 - **`... don't reconcile`** (a load stage): the counts don't add up. Restart from that stage; if it fails again, stop and tell the owner.
 - **`Reconciliation failed: ...`** (`reconcile`): a table is wrong, so rerunning `reconcile` alone fails again. Do not build the report. Restart from the earliest stage that wrote what a failed check covers, then let the run continue:
-  - `order_lines_plus_rejected`, `repeated_order_line_keys`, `order_lines_unknown_product`, `order_lines_unknown_promo_code`, `orders_without_purchase`, `purchases_without_order`: from `load_order_lines` (the corrections are reapplied after it).
+  - `order_lines_plus_rejected`, `repeated_order_line_keys`, `order_lines_unknown_product`, `order_lines_unknown_promo_code`: from `load_order_lines` (the corrections are reapplied after it).
   - `corrections_applied_plus_rejected`, `applied_corrections_not_in_order_lines`, `promo_lines_zero_discount`: from `apply_corrections`. This is what a rollback of `order_lines` past the corrections looks like (`postmortems/2026-12-19-drill-2-bad-rollback.md`).
   - `events_plus_rejected`, `repeated_event_ids`: from `load_events`.
-  If it fails again, stop and tell the owner.
+  If it fails again, stop and tell the owner. `purchases_without_order` and `orders_without_purchase` are reported only and never fail a run; if either is above 0, look at the matching events and order lines before trusting a promotion's orders.
 - **`Only <n> of <m> corrections show in order_lines after the MERGE`**: restart from `apply_corrections`.
 - **`<table> had <n> rows before maintenance and <m> after`**: stop. Roll the table back to its snapshot from before maintenance (section 10) and tell the owner.
 

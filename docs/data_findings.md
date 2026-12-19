@@ -164,7 +164,7 @@ Every count below comes from the full two-year history generated for cohort `coh
 
 ## Row reconciliation
 
-From the full-history pipeline run `20261214T145519Z` (14 December 2026), checked by the `reconcile` stage: every raw row is either in a curated table or in `rejected_rows` with its reason.
+From the full-history runs of 19 December 2026 on the final code (README, Tested on; for example `20261219T124507Z`), each checked by the `reconcile` stage, and the same in every earlier run since 14 December: every raw row is either in a curated table or in `rejected_rows` with its reason.
 
 - **Orders:** 5,310,290 raw rows = 5,089,479 curated order lines + 220,811 rejected. All 220,811 rejected are November 2025's first export, superseded by the later export (finding 1). The curated count is exactly the one predicted before the pipeline was built.
 - **Events:** 107,923,388 raw rows = 107,493,310 curated events + 430,078 rejected.

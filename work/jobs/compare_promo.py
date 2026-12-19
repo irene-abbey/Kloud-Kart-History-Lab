@@ -12,16 +12,21 @@ import argparse
 
 import settings
 
-parser = argparse.ArgumentParser(description="Compare promo_performance with one of its snapshots.")
-parser.add_argument("snapshot_id", type=int, help="the snapshot to compare with, from table_history.py")
-args = parser.parse_args()
 
-spark = settings.get_spark("compare_promo")
-table = settings.PROMO_PERFORMANCE_TABLE
-now = spark.table(table)
-before = spark.sql(f"SELECT * FROM {table} VERSION AS OF {args.snapshot_id}")
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Compare promo_performance with one of its snapshots.")
+    parser.add_argument("snapshot_id", type=int, help="the snapshot to compare with, from table_history.py")
+    args = parser.parse_args()
 
-print(f"rows now: {now.count()}, rows in snapshot {args.snapshot_id}: {before.count()}")
-print(f"rows now that differ from the snapshot: {now.exceptAll(before).count()}")
-print(f"rows in the snapshot that are gone or changed now: {before.exceptAll(now).count()}")
-spark.stop()
+    spark = settings.get_spark("compare_promo")
+    table = settings.PROMO_PERFORMANCE_TABLE
+    now = spark.table(table)
+    before = spark.sql(f"SELECT * FROM {table} VERSION AS OF {args.snapshot_id}")
+    print(f"rows now: {now.count()}, rows in snapshot {args.snapshot_id}: {before.count()}")
+    print(f"rows now that differ from the snapshot: {now.exceptAll(before).count()}")
+    print(f"rows in the snapshot that are gone or changed now: {before.exceptAll(now).count()}")
+    spark.stop()
+
+
+if __name__ == "__main__":
+    main()
