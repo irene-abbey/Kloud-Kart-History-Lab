@@ -21,10 +21,10 @@ Without the corrections, FS2603A's revenue is overstated by the missing discount
 
 1. Each correction is checked: keys present, discount not negative, the order line exists, the reason is the promotion discount reason, the line has a promo code, and the discount is not larger than the line's value. A failure is stored in `rejected_rows` with its reason.
 2. One correction per order line: identical copies keep one; copies that disagree are all rejected, since there is no way to tell which is right.
-3. The rest are applied with one `MERGE INTO order_lines ... WHEN MATCHED THEN UPDATE SET discount_ghs = ...`.
-4. The job checks that every applied correction now shows in `order_lines`.
+3. The rest are applied with one `MERGE INTO order_lines ... WHEN MATCHED THEN UPDATE SET discount_ghs = ..., correction_reason = ...`. Since Finance's mid-lab request, every corrected line carries Finance's reason in `correction_reason`; every other line leaves it empty. The column was added to the existing table with `ALTER TABLE ... ADD COLUMN` (`tables.evolve_tables`), which rewrites no data.
+4. The job checks that every applied correction now shows in `order_lines` with its discount and its reason, and `reconcile` checks that no line carries a reason without a correction behind it.
 
-The values before the correction stay readable through the table's history (`VERSION AS OF`) for 30 days.
+The values before the correction stay readable through the table's history (`VERSION AS OF`) for 30 days. `corrections_before_after.py` shows them: for FS2603A, the discount on its 1,884 corrected lines went from 0.00 to GHS 347,582.51, and its delivered revenue net of discount from GHS 1,228,485.46 to GHS 921,359.65 (`docs/evidence/corrections_before_after.txt`).
 
 ## Alternatives considered
 

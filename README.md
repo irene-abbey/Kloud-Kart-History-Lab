@@ -17,7 +17,7 @@ Operations: [`runbooks/recovery.md`](runbooks/recovery.md) tells whoever is on c
 
 ## Folder layout
 
-- `work/jobs/`: the pipeline. One file per stage, `run_pipeline.py` to run them in order, and shared code: `settings.py` (paths, table names, history period, the Spark session), `schemas.py` (every source's schema, the schema contract, and the values every stage shares, such as order statuses and reject reasons) and `tables.py` (the tables jobs append to or partly replace, and how rejected rows are stored). Operations tools used by the runbook: `table_history.py`, `rollback.py`, `remove_orphan_files.py`, `compare_promo.py` (Drill 3) and `export_run_log.py`.
+- `work/jobs/`: the pipeline. One file per stage, `run_pipeline.py` to run them in order, and shared code: `settings.py` (paths, table names, history period, the Spark session), `schemas.py` (every source's schema, the schema contract, and the values every stage shares, such as order statuses and reject reasons) and `tables.py` (the tables jobs append to or partly replace, the mid-lab changes to them, and how rejected rows are stored). Operations tools used by the runbook: `table_history.py` (a table's versions and layout), `rollback.py`, `remove_orphan_files.py`, `corrections_before_after.py` (the corrections' effect, by time travel), `compare_promo.py` (Drill 3) and `export_run_log.py`.
 - `tests/`: unit tests, run with `pytest`; `.github/workflows/ci.yml` runs them and the style checks on every push.
 - `work/notebooks/`: the exploration notebook behind the data findings.
 - `docs/`: the written deliverables, with run evidence in `docs/evidence/`.
@@ -29,13 +29,18 @@ Operations: [`runbooks/recovery.md`](runbooks/recovery.md) tells whoever is on c
 
 1. `load_reference`: products and the promotion calendar.
 2. `load_order_lines`: 25 monthly order exports; keeps the latest export of each order line.
-3. `apply_corrections`: Finance's discount corrections, applied with a MERGE.
+3. `apply_corrections`: Finance's discount corrections, applied with a MERGE; each corrected line records Finance's reason.
 4. `load_events`: both storefront platforms; one set of event names, prices in cedis, guests marked one way, repeated events removed.
 5. `reconcile`: checks every table adds up and refers to things that exist. If it fails, no report is built.
 6. `build_promo_performance`: the promotion table.
 7. `maintain_tables`: combines small files and expires old table versions. Changes no rows.
 
 Each stage's result goes to the `run_log` table as it finishes. A failed stage stops the run and exits with code 1; `--from-stage` restarts from it. Every stage replaces what it wrote before, so running it twice gives the same result: every complete full and one-month run since 18 December gave the same counts, each checked by `reconcile` (`docs/evidence/run_log_final.md`).
+
+**Requirement changes during the lab**, both applied to the existing tables by `tables.evolve_tables`, which rewrites no data and leaves every earlier version readable:
+
+- Finance: every corrected line says why. `order_lines` gained a `correction_reason` column (`ALTER TABLE ... ADD COLUMN`), filled by the corrections' MERGE (ADR-005).
+- Adwoa: questions by day over the last 90 days. `events` moved from month to day partitions by partition evolution; months written before keep their old layout until a run rewrites them (ADR-004). `table_history.py events` lists the data files by the partitioning they were written with.
 
 ## Setup
 
@@ -92,11 +97,11 @@ Versions: Python and every library are pinned in `.python-version` and `requirem
 
 All tables are in the Iceberg catalog `lake`, namespace `kloudkart`. An empty value in a curated table always means "does not apply", never "missing": rows missing a required value go to `rejected_rows` instead.
 
-- **`order_lines`:** one row per order line (key: `order_id` + `line_no`), 5,089,479 rows, split by month of `order_ts`. Only `promo_code` can be empty (4,764,182 lines bought without a promotion).
-- **`events`:** one row per storefront event (key: `event_id`), 107,493,310 rows, split by month of `event_ts`. Empty values: `customer_id` for guests (finding 8); `product_id` and `price_ghs` for searches only; `order_id` on every event that is not a purchase; `app_version` everywhere except the Android and iOS apps.
+- **`order_lines`:** one row per order line (key: `order_id` + `line_no`), 5,089,479 rows, split by month of `order_ts`. Only `promo_code` and `correction_reason` can be empty: 4,764,182 lines were bought without a promotion, and only the 1,884 lines Finance corrected have a reason.
+- **`events`:** one row per storefront event (key: `event_id`), 107,493,310 rows, split by day of `event_ts` (by month before the mid-lab change). Empty values: `customer_id` for guests (finding 8); `product_id` and `price_ghs` for searches only; `order_id` on every event that is not a purchase; `app_version` everywhere except the Android and iOS apps.
 - **`products`:** one row per product (key: `product_id`), 1,200 rows.
 - **`promotions`:** one row per promotion (key: `promo_code`), 74 rows.
 - **`promo_performance`:** one row per promotion (key: `promo_code`), 74 rows. `orders` counts orders with a delivered or pending line; `revenue_ghs` counts delivered lines only (ADR-002). Both leave out the reseller account (ADR-007), shown apart in `reseller_orders` and `reseller_revenue_ghs`. `reliability_note` is empty for the 72 reliable promotions. `overlaps_with` lists promotions running in the same hours on the same products. FS2410A has no baseline: it started six days into the history, so it is marked unreliable.
 - **`rejected_rows`:** one row per raw row left out, with `source`, `reason` and the original row as JSON, 650,896 rows. Each run replaces a source's rows; older versions expire with the snapshots after 30 days. The rows hold customer ids, so the table stays inside the lake and is never exported.
-- **`applied_corrections`:** one row per correction applied (key: `order_id` + `line_no`); `reconcile` checks the corrections against it.
+- **`applied_corrections`:** one row per correction applied (key: `order_id` + `line_no`), with the discount and reason it set; `reconcile` checks `order_lines` against it.
 - **`run_log`:** one row per stage per run (key: `run_id` + `stage`), with its status, counts and, if it failed, a short error.

@@ -1,0 +1,9 @@
+Using Spark's default log4j profile: org/apache/spark/log4j2-defaults.properties
+order_lines before the corrections: snapshot 4890988015809160660; after: snapshot 5799745292154053578
++----------+-----+--------------------+---------------+--------------------+-------------------+--------------+-------------------+
+|promo_code|lines|lines_correct_before|discount_before|net_delivered_before|lines_correct_after|discount_after|net_delivered_after|
++----------+-----+--------------------+---------------+--------------------+-------------------+--------------+-------------------+
+|FS2603A   |1884 |0                   |0.00           |1228485.46          |1884               |347582.51     |921359.65          |
++----------+-----+--------------------+---------------+--------------------+-------------------+--------------+-------------------+
+
+All corrected lines: 1884; discount 0.00 -> 347582.51 GHS; delivered revenue net of discount 1228485.46 -> 921359.65 GHS.

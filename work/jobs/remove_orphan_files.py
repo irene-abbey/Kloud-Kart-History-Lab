@@ -13,8 +13,8 @@ lock for as long as it lists and deletes, so it refuses while a run holds it, an
 start meanwhile (settings.RUN_LOCK, runbooks/recovery.md, section 6).
 
 Usage:
-    spark-submit remove_orphan_files.py --table events
-    spark-submit remove_orphan_files.py --table events --delete
+    spark-submit remove_orphan_files.py events
+    spark-submit remove_orphan_files.py events --delete
 """
 
 import argparse
@@ -68,7 +68,7 @@ def clean_up(args) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="List or delete files a failed run left in a curated table.")
-    parser.add_argument("--table", choices=sorted(settings.CURATED_TABLES), required=True)
+    parser.add_argument("table", choices=sorted(settings.CURATED_TABLES), help="the table, for example events")
     parser.add_argument(
         "--delete", action="store_true", help="Delete the files listed. Only when no run is in progress."
     )

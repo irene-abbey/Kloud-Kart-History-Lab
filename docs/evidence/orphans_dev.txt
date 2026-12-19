@@ -1,0 +1,27 @@
+lake.kloudkart_dev.events: 23 files (30.2 MB) that no snapshot refers to.
+   /home/jovyan/lake/warehouse/kloudkart_dev/events/data/event_ts_month=2024-11/00003-3709-899e8040-a013-4f0a-99ed-b9da9c61bee1-0-00004.parquet
+   /home/jovyan/lake/warehouse/kloudkart_dev/events/data/event_ts_month=2024-12/00001-3707-899e8040-a013-4f0a-99ed-b9da9c61bee1-0-00005.parquet
+   /home/jovyan/lake/warehouse/kloudkart_dev/events/data/event_ts_month=2025-01/00000-3706-899e8040-a013-4f0a-99ed-b9da9c61bee1-0-00006.parquet
+   /home/jovyan/lake/warehouse/kloudkart_dev/events/data/event_ts_month=2025-02/00003-3709-899e8040-a013-4f0a-99ed-b9da9c61bee1-0-00005.parquet
+   /home/jovyan/lake/warehouse/kloudkart_dev/events/data/event_ts_month=2025-03/00003-3709-899e8040-a013-4f0a-99ed-b9da9c61bee1-0-00006.parquet
+   /home/jovyan/lake/warehouse/kloudkart_dev/events/data/event_ts_month=2025-04/00000-3706-899e8040-a013-4f0a-99ed-b9da9c61bee1-0-00004.parquet
+   /home/jovyan/lake/warehouse/kloudkart_dev/events/data/event_ts_month=2025-05/00002-3708-899e8040-a013-4f0a-99ed-b9da9c61bee1-0-00005.parquet
+   /home/jovyan/lake/warehouse/kloudkart_dev/events/data/event_ts_month=2025-06/00000-3706-899e8040-a013-4f0a-99ed-b9da9c61bee1-0-00005.parquet
+   /home/jovyan/lake/warehouse/kloudkart_dev/events/data/event_ts_month=2025-07/00001-3707-899e8040-a013-4f0a-99ed-b9da9c61bee1-0-00004.parquet
+   /home/jovyan/lake/warehouse/kloudkart_dev/events/data/event_ts_month=2025-08/00000-3706-899e8040-a013-4f0a-99ed-b9da9c61bee1-0-00003.parquet
+   /home/jovyan/lake/warehouse/kloudkart_dev/events/data/event_ts_month=2025-09/00003-3709-899e8040-a013-4f0a-99ed-b9da9c61bee1-0-00003.parquet
+   /home/jovyan/lake/warehouse/kloudkart_dev/events/data/event_ts_month=2025-10/00002-3708-899e8040-a013-4f0a-99ed-b9da9c61bee1-0-00002.parquet
+   /home/jovyan/lake/warehouse/kloudkart_dev/events/data/event_ts_month=2025-11/00004-3710-899e8040-a013-4f0a-99ed-b9da9c61bee1-0-00001.parquet
+   /home/jovyan/lake/warehouse/kloudkart_dev/events/data/event_ts_month=2025-12/00000-3706-899e8040-a013-4f0a-99ed-b9da9c61bee1-0-00002.parquet
+   /home/jovyan/lake/warehouse/kloudkart_dev/events/data/event_ts_month=2026-01/00002-3708-899e8040-a013-4f0a-99ed-b9da9c61bee1-0-00004.parquet
+   /home/jovyan/lake/warehouse/kloudkart_dev/events/data/event_ts_month=2026-02/00000-3706-899e8040-a013-4f0a-99ed-b9da9c61bee1-0-00001.parquet
+   /home/jovyan/lake/warehouse/kloudkart_dev/events/data/event_ts_month=2026-03/00001-3707-899e8040-a013-4f0a-99ed-b9da9c61bee1-0-00001.parquet
+   /home/jovyan/lake/warehouse/kloudkart_dev/events/data/event_ts_month=2026-04/00001-3707-899e8040-a013-4f0a-99ed-b9da9c61bee1-0-00003.parquet
+   /home/jovyan/lake/warehouse/kloudkart_dev/events/data/event_ts_month=2026-05/00001-3707-899e8040-a013-4f0a-99ed-b9da9c61bee1-0-00002.parquet
+   /home/jovyan/lake/warehouse/kloudkart_dev/events/data/event_ts_month=2026-06/00002-3708-899e8040-a013-4f0a-99ed-b9da9c61bee1-0-00001.parquet
+   /home/jovyan/lake/warehouse/kloudkart_dev/events/data/event_ts_month=2026-07/00003-3709-899e8040-a013-4f0a-99ed-b9da9c61bee1-0-00001.parquet
+   /home/jovyan/lake/warehouse/kloudkart_dev/events/data/event_ts_month=2026-08/00002-3708-899e8040-a013-4f0a-99ed-b9da9c61bee1-0-00003.parquet
+   /home/jovyan/lake/warehouse/kloudkart_dev/events/data/event_ts_month=2026-09/00003-3709-899e8040-a013-4f0a-99ed-b9da9c61bee1-0-00002.parquet
+lake.kloudkart_dev.events: 23 files (30.2 MB) that no snapshot refers to.
+Deleted 23 files. The table's rows are unchanged: no snapshot used them.
+lake.kloudkart_dev.events: 0 files (0.0 MB) that no snapshot refers to.

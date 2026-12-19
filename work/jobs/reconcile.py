@@ -64,7 +64,7 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
 
     # 2. Corrections: every one is either visible in order_lines or rejected.
     corrections_path = f"{base}/corrections/finance_corrections.csv"
-    schemas.check_csv_header(corrections_path, schemas.CORRECTION_COLUMNS)  # columns bound by name, not position
+    schemas.check_csv_header(corrections_path, schemas.CORRECTION_COLUMNS)  # the header must list them in order
     corrections = (
         spark.read.option("header", True)
         .option("mode", "FAILFAST")
@@ -80,10 +80,24 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
         applied.count() + rejected_rows(spark, "corrections"),
         counts["raw_corrections"],
     )
+    # Each applied correction shows in order_lines with its discount and its reason, and no
+    # line carries a reason without a correction behind it (mid-lab change).
+    expected = applied.select("order_id", "line_no", "correct_discount_ghs", F.col("correction_reason").alias("why"))
     must_equal(
         "applied_corrections_not_in_order_lines",
-        applied.join(orders, ["order_id", "line_no"], "left")
-        .filter(F.col("discount_ghs").isNull() | (F.col("discount_ghs") != F.col("correct_discount_ghs")))
+        expected.join(orders, ["order_id", "line_no"], "left")
+        .filter(
+            F.col("discount_ghs").isNull()
+            | (F.col("discount_ghs") != F.col("correct_discount_ghs"))
+            | ~F.col("correction_reason").eqNullSafe(F.col("why"))
+        )
+        .count(),
+        0,
+    )
+    must_equal(
+        "corrected_lines_not_in_applied",
+        orders.filter(F.col("correction_reason").isNotNull())
+        .join(applied, ["order_id", "line_no"], "left_anti")
         .count(),
         0,
     )

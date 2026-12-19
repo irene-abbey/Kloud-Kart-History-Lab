@@ -1,0 +1,9 @@
+lake.kloudkart_dev.products: data files 1 -> 1, snapshots 17 -> 1, data files deleted by expiry 16, rows unchanged (1200)
+lake.kloudkart_dev.promotions: data files 1 -> 1, snapshots 17 -> 1, data files deleted by expiry 16, rows unchanged (74)
+lake.kloudkart_dev.order_lines: data files 24 -> 24, snapshots 48 -> 10, data files deleted by expiry 212, rows unchanged (101727)
+lake.kloudkart_dev.events: data files 24 -> 24, snapshots 30 -> 10, data files deleted by expiry 197, rows unchanged (2156785)
+lake.kloudkart_dev.rejected_rows: data files 5 -> 5, snapshots 66 -> 10, data files deleted by expiry 58, rows unchanged (12591)
+lake.kloudkart_dev.promo_performance: data files 1 -> 1, snapshots 44 -> 3, data files deleted by expiry 905, rows unchanged (74)
+lake.kloudkart_dev.applied_corrections: data files 1 -> 1, snapshots 18 -> 1, data files deleted by expiry 17, rows unchanged (28)
+lake.kloudkart_dev.run_log: data files 2 -> 2, snapshots 173 -> 11, data files deleted by expiry 150, rows unchanged (147)
+maintain_tables finished: {'files_before': 59, 'files_after': 59, 'snapshots_before': 413, 'snapshots_after': 47, 'snapshots_expired': 367}

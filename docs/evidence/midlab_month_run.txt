@@ -1,0 +1,11 @@
+lake.kloudkart.order_lines: added column correction_reason (no data rewritten).
+lake.kloudkart.events: new data is split by day instead of month (no data rewritten).
+Run 20261219T225611Z: dataset history, month 2025-11, stages load_reference, load_order_lines, apply_corrections, load_events, reconcile, build_promo_performance, maintain_tables
+Stage load_reference succeeded in 7s: {'products': 1200, 'promotions': 74}
+Stage load_order_lines succeeded in 41s: {'raw': 441589, 'loaded': 220838, 'rejected': 220751}
+Stage apply_corrections succeeded in 26s: {'raw': 1891, 'applied': 1884, 'rejected': 7}
+Stage load_events succeeded in 47s: {'raw': 4670547, 'loaded': 4670547, 'rejected': 0}
+Stage reconcile succeeded in 14s: {'raw_orders': 5310290, 'raw_events': 107923388, 'order_lines_plus_rejected': 5310290, 'events_plus_rejected': 107923388, 'raw_corrections': 1891, 'corrections_applied_plus_rejected': 1891, 'applied_corrections_not_in_order_lines': 0, 'corrected_lines_not_in_applied': 0, 'repeated_order_line_keys': 0, 'repeated_event_ids': 0, 'order_lines_unknown_product': 0, 'order_lines_unknown_promo_code': 0, 'promo_lines_zero_discount': 0}
+Stage build_promo_performance succeeded in 27s: {'promotions_rebuilt': 7, 'reliable': 7, 'unreliable': 0}
+Stage maintain_tables skipped: not part of a one-month run.
+Run 20261219T225611Z finished: every stage succeeded.

@@ -3,17 +3,19 @@ way of recording rejected rows.
 
 order_lines, events, rejected_rows and run_log are created here, with their columns,
 types and partitioning, so their shape is written in one place; jobs call
-ensure_tables() before writing. products, promotions, promo_performance and
+ensure_tables() before writing. Tables made before the mid-lab requirement changes
+are brought to the same shape in place by evolve_tables(), without rewriting any data. products, promotions, promo_performance and
 applied_corrections are rebuilt whole on every run (createOrReplace), so their shape
 is the select in the job that builds them.
 """
 
 import settings
-from pyspark.sql import DataFrame
+from pyspark.sql import Column, DataFrame
 from pyspark.sql import functions as F
 
 # Order lines, split into one folder per month of order_ts, so a single month can
-# be rewritten without touching the others.
+# be rewritten without touching the others. correction_reason says why Finance
+# corrected a line (mid-lab change); it is empty on every line that was not corrected.
 ORDER_LINES_DDL = f"""
 CREATE TABLE IF NOT EXISTS {settings.ORDER_LINES_TABLE} (
     order_id        STRING,
@@ -29,14 +31,16 @@ CREATE TABLE IF NOT EXISTS {settings.ORDER_LINES_TABLE} (
     city            STRING,
     status          STRING,
     exported_at     TIMESTAMP,
-    export_date     DATE
+    export_date     DATE,
+    correction_reason STRING
 )
 USING iceberg
 PARTITIONED BY (months(order_ts))
 """
 
 # Clickstream events from both storefront platforms, with one set of event names,
-# prices in cedis and guests marked the same way. Split by month of event_ts.
+# prices in cedis and guests marked the same way. Split by day of event_ts, because
+# Adwoa's questions look at recent days (mid-lab change; ADR-004).
 EVENTS_DDL = f"""
 CREATE TABLE IF NOT EXISTS {settings.EVENTS_TABLE} (
     event_id     STRING,
@@ -54,7 +58,7 @@ CREATE TABLE IF NOT EXISTS {settings.EVENTS_TABLE} (
     app_version  STRING
 )
 USING iceberg
-PARTITIONED BY (months(event_ts))
+PARTITIONED BY (days(event_ts))
 """
 
 # Every raw row a job leaves out, with the reason, so raw = curated + rejected.
@@ -96,9 +100,46 @@ TABLE_DDLS = [ORDER_LINES_DDL, EVENTS_DDL, REJECTED_ROWS_DDL, RUN_LOG_DDL]
 
 
 def ensure_tables(spark) -> None:
-    """Create any curated table that doesn't exist yet. Existing tables are left as they are."""
+    """Create any curated table that doesn't exist yet, and bring older ones to the current shape."""
     for ddl in TABLE_DDLS:
         spark.sql(ddl)
+    evolve_tables(spark)
+
+
+def partition_fields(spark, table: str) -> list:
+    """The table's current partition transforms, for example ['days(event_ts)']."""
+    rows = spark.sql(f"DESCRIBE TABLE {table}").collect()
+    return [row["data_type"] for row in rows if (row["col_name"] or "").startswith("Part ")]
+
+
+def evolve_tables(spark) -> None:
+    """Apply the mid-lab requirement changes to tables made before them, in place.
+
+    Both are metadata changes: no data file is rewritten, and every earlier snapshot stays
+    readable. Rows written before keep their old layout until a run rewrites their month.
+    - order_lines gains correction_reason (Finance: every corrected line says why).
+    - events changes from month to day partitions (Adwoa: questions by day).
+    Running it again changes nothing.
+    """
+    if "correction_reason" not in spark.table(settings.ORDER_LINES_TABLE).columns:
+        spark.sql(
+            f"ALTER TABLE {settings.ORDER_LINES_TABLE} ADD COLUMN correction_reason STRING "
+            "COMMENT 'Why Finance corrected this line; empty if it was not corrected'"
+        )
+        print(f"{settings.ORDER_LINES_TABLE}: added column correction_reason (no data rewritten).")
+    if "months(event_ts)" in partition_fields(spark, settings.EVENTS_TABLE):
+        spark.sql(f"ALTER TABLE {settings.EVENTS_TABLE} REPLACE PARTITION FIELD event_ts_month WITH days(event_ts)")
+        print(f"{settings.EVENTS_TABLE}: new data is split by day instead of month (no data rewritten).")
+
+
+def time_range(column: str, month: str | None) -> Column:
+    """The rows a run replaces: one month, or the whole history period.
+
+    Overwriting by a time range, not by partition, replaces the same rows whichever
+    partitioning each file was written with (month before the mid-lab change, day after).
+    """
+    start, end = settings.month_bounds(month) if month else (settings.HISTORY_START, settings.HISTORY_END)
+    return (F.col(column) >= F.lit(start).cast("timestamp")) & (F.col(column) < F.lit(end).cast("timestamp"))
 
 
 # The columns every job hands to replace_rejected, in this order.

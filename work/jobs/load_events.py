@@ -261,8 +261,8 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
     if rejected_count == raw_count:
         raise ValueError(f"No events passed the checks for {month or 'the whole history'}. Stopped before writing.")
 
-    # Replaces only the months present in clean, so a one-month run leaves the others alone.
-    clean.writeTo(settings.EVENTS_TABLE).overwritePartitions()
+    # Replaces the run's month (or the whole history) and leaves the other months alone.
+    clean.writeTo(settings.EVENTS_TABLE).overwrite(tables.time_range("event_ts", month))
     tables.replace_rejected(spark, rejected, SOURCE, month)
     counts = {"raw": raw_count, "loaded": count_loaded(spark, month), "rejected": rejected_count}
     rejected.unpersist()

@@ -86,7 +86,7 @@ EOF
 spark-submit /tmp/check_log.py
 ```
 
-The `reconcile` row's counts must show every `repeated_`, `unknown_` and `zero_discount` count as 0, `applied_corrections_not_in_order_lines` as 0, `order_lines_plus_rejected` equal to `raw_orders`, `events_plus_rejected` equal to `raw_events`, and `corrections_applied_plus_rejected` equal to `raw_corrections`.
+The `reconcile` row's counts must show every `repeated_`, `unknown_` and `zero_discount` count as 0, `applied_corrections_not_in_order_lines` and `corrected_lines_not_in_applied` as 0, `order_lines_plus_rejected` equal to `raw_orders`, `events_plus_rejected` equal to `raw_events`, and `corrections_applied_plus_rejected` equal to `raw_corrections`.
 
 On the full history generated for `COHORT=cohort_1`, a correct run gives: order lines 5,089,479 loaded and 220,811 rejected; events 107,493,310 loaded and 430,078 rejected; corrections 1,884 applied and 7 rejected; 74 promotions. If the raw exports have not changed, any other number means something is wrong: do not let anyone use the tables, and go to section 7.
 
@@ -128,8 +128,8 @@ spark-submit table_history.py order_lines
 5. **Clean up what the stopped run left on disk.** Only when no run is in progress (section 6), and no notebook is writing to the lake: the run lock guards against pipeline runs only, so shut down any notebook kernel first. `--delete` refuses while the run lock exists; after a killed run, remove the lock first, as section 6 says. First list, then delete:
 
 ```
-spark-submit remove_orphan_files.py --table events
-spark-submit remove_orphan_files.py --table events --delete
+spark-submit remove_orphan_files.py events
+spark-submit remove_orphan_files.py events --delete
 ```
 
    These are files no table version refers to, so deleting them changes no rows. Do it for the table the stopped stage was writing.
@@ -143,7 +143,7 @@ spark-submit remove_orphan_files.py --table events --delete
 - **`... counts do not add up`** (a load stage): raw rows do not equal loaded plus rejected. Restart from that stage; if it fails again, stop and tell the owner.
 - **`Reconciliation failed: ...`** (`reconcile`): a table is wrong, so rerunning `reconcile` alone fails again. Do not build the report. Restart from the earliest stage that wrote what a failed check covers, then let the run continue:
   - `order_lines_plus_rejected`, `repeated_order_line_keys`, `order_lines_unknown_product`, `order_lines_unknown_promo_code`: from `load_order_lines` (the corrections are reapplied after it).
-  - `corrections_applied_plus_rejected`, `applied_corrections_not_in_order_lines`, `promo_lines_zero_discount`: from `apply_corrections`. This is what a rollback of `order_lines` past the corrections looks like (`postmortems/2026-12-19-drill-2-bad-rollback.md`).
+  - `corrections_applied_plus_rejected`, `applied_corrections_not_in_order_lines`, `corrected_lines_not_in_applied`, `promo_lines_zero_discount`: from `apply_corrections`. This is what a rollback of `order_lines` past the corrections looks like (`postmortems/2026-12-19-drill-2-bad-rollback.md`).
   - `events_plus_rejected`, `repeated_event_ids`: from `load_events`.
   If it fails again, stop and tell the owner. `purchases_without_order` and `orders_without_purchase` are reported only and never fail a run; if either is above 0, look at the matching events and order lines before trusting a promotion's orders.
 - **`Only <n> of <m> corrections show in order_lines after the MERGE`**: restart from `apply_corrections`.

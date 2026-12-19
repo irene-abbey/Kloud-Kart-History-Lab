@@ -149,8 +149,11 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
             f"No order lines passed the checks for {month or 'the whole history'}. Stopped before writing."
         )
 
-    # Replaces only the months present in clean, so a one-month run leaves the others alone.
-    clean.writeTo(settings.ORDER_LINES_TABLE).overwritePartitions()
+    # Replaces the run's month (or the whole history) and leaves the other months alone.
+    # Reloaded lines carry no correction until apply_corrections runs.
+    clean.withColumn("correction_reason", F.lit(None).cast("string")).writeTo(settings.ORDER_LINES_TABLE).overwrite(
+        tables.time_range("order_ts", month)
+    )
     rejected_count = tables.replace_rejected(spark, rejected, SOURCE, month)
     counts = {"raw": raw_count, "loaded": clean.count(), "rejected": rejected_count}
     clean.unpersist()

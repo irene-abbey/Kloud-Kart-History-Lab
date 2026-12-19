@@ -5,6 +5,7 @@ Fixes from data_findings.md:
   corrections set the right discount with a MERGE. The values before the change stay
   readable through the table's history (Iceberg snapshots).
 - finding 12: two corrections are listed twice; one copy is applied, the other rejected.
+- mid-lab change: every corrected line records Finance's reason in correction_reason.
 - finding 11: refund corrections point to order lines that don't exist, and a refund is
   not a promotion discount; they are rejected with the reason and listed for Finance.
 Every correction is either applied or stored in rejected_rows with the reason. The
@@ -77,7 +78,9 @@ def build(spark, base: str, order_lines: DataFrame):
     ranked = passed.withColumn("values", F.size(F.collect_set("correct_discount_ghs").over(same_line))).withColumn(
         "copy", F.row_number().over(latest_first)
     )
-    apply = ranked.filter((F.col("values") == 1) & (F.col("copy") == 1)).select(*KEYS, "correct_discount_ghs")
+    apply = ranked.filter((F.col("values") == 1) & (F.col("copy") == 1)).select(
+        *KEYS, "correct_discount_ghs", F.col("reason").alias("correction_reason")
+    )
     duplicates = ranked.filter((F.col("values") > 1) | (F.col("copy") > 1)).withColumn(
         "reason_rejected",
         F.when(F.col("values") > 1, schemas.REASON_CONFLICTING_CORRECTIONS).otherwise(
@@ -107,7 +110,9 @@ def run(spark, dataset: str) -> dict:
         MERGE INTO {settings.ORDER_LINES_TABLE} AS line
         USING corrections_to_apply AS fix
         ON line.order_id = fix.order_id AND line.line_no = fix.line_no
-        WHEN MATCHED THEN UPDATE SET line.discount_ghs = fix.correct_discount_ghs
+        WHEN MATCHED THEN UPDATE SET
+            line.discount_ghs = fix.correct_discount_ghs,
+            line.correction_reason = fix.correction_reason
     """)
     rejected_count = tables.replace_rejected(spark, rejected, SOURCE)
     # The list of what was applied, replaced whole each run, for reconcile.py.
@@ -115,11 +120,14 @@ def run(spark, dataset: str) -> dict:
         "iceberg"
     ).createOrReplace()
 
-    # Check the MERGE: every applied correction must now be the line's discount.
+    # Check the MERGE: every applied correction must now be the line's discount, with its reason.
     now_correct = (
         spark.table(settings.ORDER_LINES_TABLE)
-        .join(apply, KEYS)
-        .filter(F.col("discount_ghs") == F.col("correct_discount_ghs"))
+        .join(apply.withColumnRenamed("correction_reason", "expected_reason"), KEYS)
+        .filter(
+            (F.col("discount_ghs") == F.col("correct_discount_ghs"))
+            & (F.col("correction_reason") == F.col("expected_reason"))
+        )
         .count()
     )
     rejected.unpersist()

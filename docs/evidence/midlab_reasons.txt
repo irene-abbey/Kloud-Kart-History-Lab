@@ -1,0 +1,2 @@
+|promo_code|correction_reason                        |lines|
+|FS2603A   |promo discount not recorded on app orders|1884 |
