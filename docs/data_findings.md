@@ -4,10 +4,10 @@ Every count below comes from the full two-year history generated for cohort `coh
 
 ## Summary
 
-- **The three problems that would most change Nana's decision:** November 2025 was exported twice, so 220,811 order lines would count double (finding 1); the platform switch in July 2025 renamed views and cart adds, so a script looking for the old names sees none after it (finding 2); and 1,884 app order lines in flash sale FS2603A recorded a 0.00 discount (finding 4).
-- **15 problems in all,** ranked below by how much they would distort the promotion results. Each has the count, how it was found, its effect if missed, and the fix the pipeline applies.
-- **7 things that looked wrong but aren't,** with the reason each is correct.
-- **5 things the data cannot settle,** each with who holds the answer.
+- **The problems that would most change Nana's decision:** November 2025 was exported twice, so 220,811 order lines would count double (finding 1); the platform switch in July 2025 renamed views and cart adds, so a script looking for the old names sees none after it (finding 2); one reseller account is 35.4% of all order value and up to 60% of a single promotion's revenue (finding 16); and 1,884 app order lines in flash sale FS2603A recorded a 0.00 discount (finding 4).
+- **17 problems in all.** Findings 1 to 15 are ranked by how much they would distort the promotion results. Findings 16 and 17 were found later, in a second round of checks, and are numbered after them so that the numbers quoted in the code and the decision notes stay the same; by size, finding 16 belongs with the first three. Each has the count, how it was found, its effect if missed, and the fix the pipeline applies.
+- **8 things that looked wrong but aren't,** with the reason each is correct.
+- **8 things the data cannot settle,** each with who holds the answer.
 - **Every raw row is accounted for:** 5,310,290 order lines and 107,923,388 events are each either in a curated table or rejected with a reason (Row reconciliation).
 
 ## Sources examined
@@ -49,12 +49,12 @@ Every count below comes from the full two-year history generated for cohort `coh
 - **Effect if uncaught:** revenue net of discount for `FS2603A` is overstated by the missing discounts, so that sale looks more profitable than it was. This is exactly the Marketing against Finance disagreement Nana has to settle.
 - **Fix:** apply Finance's corrections with a MERGE, keeping the before and after figures through table history.
 
-### 5. Orders are recorded up to an hour after the purchase
+### 5. App orders were stamped an hour late for 14 months
 
-- **What:** on both platforms, the order's `order_ts` comes between 5 seconds and 61 minutes after the purchase event's `event_ts`; on average 13.0 minutes (old) and 16.8 minutes (new).
-- **How found:** joining purchase events to their orders on `order_id` and comparing the two times. (Notebook: *do both platforms record time on the same clock as the orders*.)
-- **Effect if uncaught:** a flash sale lasts two hours. A purchase made inside the window can have an order time after it ends, so using `order_ts` alone would move late purchases out of the sale and understate it.
-- **Fix:** a decision to record in an ADR: which time decides whether a sale happened inside a promotion window.
+- **What:** for app orders placed from March 2025 to April 2026, `order_ts` is 60.1 to 61.0 minutes after the purchase event (median 60.7). Every other channel and month, and the app before and after, is 0.1 to 1.0 minutes after (median 0.7). The app's clock was put right during May 2026 (May's median 0.7, its largest gap 61.0). The gap is a whole hour plus the usual delay, so the app's order clock ran an hour ahead; the event clock agrees with the other channels.
+- **How found:** joining purchase events to their orders on `order_id`, then the gap by channel and month. (Notebook: *split by channel and month, is the gap between the purchase event and the order time the same everywhere*.) A first check over all orders together showed only an average of 13 to 17 minutes, which hid that the gap is two separate groups.
+- **Effect if uncaught:** a flash sale lasts two hours. Timed by `order_ts`, about half of each sale's app orders fall outside it, and app orders from the hour before a sale fall inside. The sale is understated and its baseline hours are shifted.
+- **Fix:** every sale is timed by its purchase event (ADR-001), so the pipeline's results are not affected. Orders with no purchase event would fall back to `order_ts`; there are none (Row reconciliation).
 
 ### 6. Most months' pending orders are never updated
 
@@ -121,14 +121,29 @@ Every count below comes from the full two-year history generated for cohort `coh
 
 ### 15. Monthly exports do not end exactly at midnight
 
-- **What:** for the orders of May 2025 to March 2026 (export dates 2025-06-02 to 2026-04-02), each export also holds orders placed up to about one hour after midnight on the first day of the next month (for example, the October 2025 export ends at 2025-11-01 00:20:22). Every other export ends before midnight. No order line appears in two neighbouring exports, so nothing is double counted at these edges.
+- **What:** for the orders of May 2025 to March 2026 (export dates 2025-06-02 to 2026-04-02), each export also holds orders stamped up to about one hour after midnight on the first day of the next month (for example, the October 2025 export ends at 2025-11-01 00:20:22). Every other export ends before midnight. No order line appears in two neighbouring exports, so nothing is double counted at these edges. These are the months of the app's hour-late clock (finding 5): an app order placed in the last hour of a month is stamped after midnight but exported with its own month, which is the most likely cause.
 - **How found:** the first and last `order_ts` of each `export_date` in the loaded order lines table, after the order lines job ran on the dev sample. On dev, 2 November order lines sit in the October export, and 1 order line dated 1 December sits in both November exports.
 - **Effect if uncaught:** a job that rebuilds one month by reading only that month's export folder would miss the orders placed just after midnight on the 1st, and would wrongly include the first hour of the next month.
 - **Fix:** decide the month from `order_ts`, not from the export folder, and read every export when rebuilding one month. The order lines job already does both.
 
+### 16. One reseller account is a third of all order value
+
+- **What:** customer 100001 (C0100001 in the newer exports) has 35,637 order lines, 29,668 of them with 50 or more units (up to 200), worth GHS 2,251,787,242: 35.4% of the value of all order lines. The next largest customers are 0.1% each, and no one else has a line of 50 units or more. Inside promotion hours the account bought 842 orders worth GHS 134.0 million delivered, 35.4% of all delivered revenue in those hours, during all 74 promotions; it was most of the revenue in some sales (60.5% of FS2506C, 56.9% of FS2602A, 52.2% of FS2605B). It buys inside promotion windows at the same rate as everyone else: 7.4% of its delivered value, and 7.4% of everyone else's.
+- **How found:** order value by customer, then the share of each promotion's delivered revenue, timed by the purchase event as in the pipeline. (Notebook: *do a few customers make up a large share of what was sold*, and the follow-up in the same cell.)
+- **Effect if uncaught:** a promotion's lift compares its hours with the same hours in earlier weeks. A few bulk orders landing in a sale, or in one baseline week, can move its revenue lift more than every ordinary shopper together, so many lifts would describe one buyer's timing. Since the account buys inside promotions no more often than outside them, its orders there are not a response to the promotion.
+- **Fix:** the rows stay in `order_lines`; `promo_performance` leaves the account out of its orders, revenue, discounts and lifts and reports what it left out in `reseller_orders` and `reseller_revenue_ghs` (ADR-007).
+
+### 17. Lines bought at a sale price with no discount recorded
+
+- **What:** 55,568 order lines have no promo code and a 0.00 discount, yet the purchase event shows a lower price than the order line's unit price. 55,313 of them (99.5%) were bought inside a promotion window: most in Black Friday 2025 (2,716) and 2024 (1,956), then flash sales such as FS2512A (1,189) and FS2512B (1,092). The difference adds up to GHS 20,614,293. They are on every channel (app 23,950, web 25,884, WhatsApp 5,479) and in every status (43,701 delivered, 6,999 pending, 2,875 cancelled, 1,738 returned).
+- **How found:** joining each order line to its purchase event and comparing the event's price with the line's unit price, for lines with no code and no discount, then which promotion window each falls in. (Notebook: *apart from the flash sale Finance corrected, are there order lines bought inside a promotion at a lower price*.)
+- **Effect if uncaught:** if these shoppers paid the purchase-event price, the orders overstate revenue inside promotions and understate discounts by up to GHS 20.6 million, about 16 million of it on delivered lines if the difference is spread like the line counts. Promotions would look more profitable than they were. Unlike finding 4, this is not one channel or one sale, so it is not the same fault.
+- **Fix:** none in the pipeline: the order line is the record of what was charged, and the data cannot say which price is right. Reported to Finance (Could not verify), and shown in the memo as the range it puts on the takings per cedi of discount.
+
 ## What looked wrong but isn't
 
-- **`FREEGIFT` is not in the promotion calendar.** All 11,637 order lines with a promo code missing from the calendar use `FREEGIFT`. They are free items at 0.00 price and 0.00 discount, used throughout the two years. They change no revenue or discount totals. They are not flash sale results, and are left out of item counts.
+- **`FREEGIFT` is not in the promotion calendar.** All 11,637 order lines with a promo code missing from the calendar use `FREEGIFT` (10,773 once November's second export is set aside). They are free items at 0.00 price and 0.00 discount, used throughout the two years. Every order line with a price of zero is one of them (Notebook: *do any order lines hold impossible or extreme values*), so a zero price is never a broken price. They change no revenue or discount totals. They are not flash sale results, and are left out of item counts.
+- **Cancellations and returns.** Of the 4,535,387 settled lines, 6.0% were cancelled and 3.49% returned. The rates are the same by category, channel and month, and inside promotions as outside (6.05% and 3.49% against 6.00% and 3.49%). The products with the highest return rates (5.25% to 5.69%, on 510 to 1,086 lines) are within what chance gives across 1,200 products. Promotions do not bring more returns, so `promo_performance` needs no return columns. (Notebook: *is there a pattern in cancelled and returned lines*.)
 - **Missing event prices.** Missing prices exactly equal the number of `search` events on both platforms (2,210,237 old, 4,541,088 new). A search isn't about one product, so it has no price.
 - **Missing customer ids on the old platform.** They are views, searches, cart adds and wishlists only, never purchases: guests browsing before logging in.
 - **Time with and without a time zone.** The old events and orders store times without a time zone, the new events with one. Purchase-to-order gaps show no whole-hour shift, so all sources use the same clock (UTC, which is Ghana time).
@@ -138,11 +153,14 @@ Every count below comes from the full two-year history generated for cohort `coh
 
 ## Could not verify
 
-- **What pending orders finally became.** 585,104 order lines (11%) are still pending in the only export of their month. Holder: the order system team, which has today's status of every order. We cannot get it from the exports because each month was exported once, two days after it ended. Cost: 66 million cedis of promotion takings is reported separately as pending, and Black Friday 2024's result cannot be judged (10.4 million cedis pending).
+- **What pending orders finally became.** 585,104 order lines (11%) are still pending in the only export of their month. Holder: the order system team, which has today's status of every order. We cannot get it from the exports because each month was exported once, two days after it ended. Cost: 45.3 million cedis of promotion takings is reported separately as pending, and Black Friday 2024's result cannot be judged (7.6 million cedis pending).
 - **Which orders the 5 refunds belong to.** Their order ids have 11 characters and match no order (finding 11). Holder: Finance, who raised them. Cost: small; the 5 refunds are applied nowhere and listed for Finance.
 - **Why 12 and 13 July 2025 have almost no activity** (finding 9): a planned switch-over, an outage, or lost data. Holder: the platform team. Cost: the two days are left out of every baseline. If sales happened but were not recorded, July 2025's figures are too low.
 - **Margins by category.** The exports hold prices and discounts, not costs. Holder: Finance. Cost: the memo can say which promotions brought in more takings than the discounts given away, not which made a profit.
-- **Why the monthly order exports run up to an hour past midnight** (finding 15). Holder: the order system team, which schedules the export. Cost: none to the results, because the pipeline dates every order by its own time, but it suggests the export runs on a different clock or a delay.
+- **Why the app's order clock ran an hour ahead from March 2025 to April 2026** (findings 5 and 15). Holder: the app team. Cost: none to the results, because the pipeline times sales by the purchase event, but any other report built on `order_ts` for those months is off by an hour.
+- **Which price the shoppers in finding 17 paid.** Holder: Finance, with the payment records. Cost: up to GHS 20.6 million of revenue inside promotions, and the same amount of discount, is uncertain; the memo gives the range.
+- **Whether customer 100001 is a reseller on agreed terms** (finding 16). Holder: the sales team. Cost: if the account does respond to promotions, the lifts leave out some real effect; its purchases in each window are kept in their own columns.
+- **Product launch dates.** 403 order lines and 1,864 events are for products before their `launched_on` date (for example, product 11188 was first ordered on 14 October 2024 but is listed as launched on 11 January 2026). Holder: the catalogue team. Cost: none to the results, because the pipeline does not use `launched_on`; it should not be used to filter sales until it is corrected. (Notebook: *are any order lines or events dated before their product was launched*.)
 
 ## Row reconciliation
 

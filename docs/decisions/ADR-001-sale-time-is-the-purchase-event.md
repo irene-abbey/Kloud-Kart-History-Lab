@@ -13,7 +13,7 @@ A promotion is a window of time: a flash sale lasts two hours, Black Friday 24. 
 - `event_ts` on the purchase event in the clickstream: when the shopper pressed buy.
 - `order_ts` on the order line: when the order system recorded the order.
 
-On both platforms the order time comes 5 seconds to 61 minutes after the purchase, 13.0 minutes on average on the old platform and 16.8 on the new one (data_findings.md, finding 5). Adwoa's script uses `order_ts`.
+The order time usually comes within a minute of the purchase (median 0.7 minutes), but for app orders from March 2025 to April 2026 it is 60.1 to 61.0 minutes after it, because the app's order clock ran an hour ahead (data_findings.md, finding 5). Adwoa's script uses `order_ts`.
 
 On the dev copy, every order line has a matching purchase event and every purchase event has an order line (`reconcile`, purchases_without_order = 0 and orders_without_purchase = 0).
 

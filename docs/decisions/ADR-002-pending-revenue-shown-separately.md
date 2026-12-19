@@ -8,7 +8,7 @@
 
 ## Context
 
-Each order line has a status: delivered, pending, cancelled or returned. Each month was exported once, on the 2nd of the following month, so a line still pending then stays pending in the data for ever. 585,104 order lines (11%) are pending (data_findings.md, finding 6).
+Each order line has a status: delivered, pending, cancelled or returned. Each month was exported once, on the 2nd of the following month, so a line still pending then is pending in every copy of the data we have: the exports are snapshots taken on that day, and none was taken later (except November 2025's). 585,104 order lines (11%) are pending (data_findings.md, finding 6).
 
 November 2025 is the only month exported twice. Between its two exports, 31,012 lines changed from pending to a final status: 28,123 delivered (91%), 1,751 cancelled, 1,138 returned. That is the only evidence of what pending lines become.
 

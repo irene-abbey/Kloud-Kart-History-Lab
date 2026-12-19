@@ -23,7 +23,8 @@ The brief asks for curated tables and for a recovery when a job is stopped part 
 - After the change, a full dev run and a full history run passed `reconcile`, with `rejected_rows` rebuilt under its new split: 650,896 rows on the full history, exactly orders + events + corrections rejected.
 - On a healthy table the tool finds nothing: `lake.kloudkart.events: 0 files (0.0 MB) that no snapshot refers to.`
 - A real stopped run: run `20261214T161152Z` was stopped when the machine was shut down during `build_promo_performance`. The next morning, following the runbook, the run log showed 5 stages succeeded and nothing for stage 6; the tool found 0 leftover files in `promo_performance`, `events` and `order_lines`, so nothing half-written had been visible; the next full run rebuilt everything and `reconcile` passed.
-- The drill of a job stopped in the middle of a write is the remaining test.
+- A real kill in the middle of a write: on 18 December a full run was killed for running out of memory during `load_events`. Following the runbook, the tool found 0 leftover files in `events` and `rejected_rows`, the table history showed the half-done write had never become part of `events`, and the next full run passed `reconcile` (`postmortems/2026-12-18-out-of-memory-kill.md`).
+- The lock, tested during a full run on 19 December: `remove_orphan_files.py --delete` refused, naming the running run and its process.
 
 ## What it cost
 
@@ -33,4 +34,4 @@ The brief asks for curated tables and for a recovery when a job is stopped part 
 
 ## What I would do next
 
-Done since: `dev` now has its own namespace, `lake.kloudkart_dev`, and the pipeline refuses to run the dev copy against the history tables (`settings.source_path`), so a practice run can no longer replace what Adwoa queries.
+The tool's next step is cloud storage: list files through Iceberg's file IO instead of the local disk, so it works for a warehouse on S3. Done since: `dev` now has its own namespace, `lake.kloudkart_dev`, and the pipeline refuses to run the dev copy against the history tables (`settings.source_path`), so a practice run can no longer replace what Adwoa queries.

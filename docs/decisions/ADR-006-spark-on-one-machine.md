@@ -23,8 +23,8 @@ All measured (docs/runtime_report.md):
 - **3%, Pandas, killed after 96 s,** 2 CPUs and 2 GB. Out of memory.
 - **100%, Pandas, killed,** 2 CPUs and 2 GB. Out of memory before printing a line.
 - **2%, Spark (whole pipeline, all checks), 3 min 47 s,** 4 CPUs and 6 GB, one machine.
-- **100%, Spark, 20 min 18 s,** 4 CPUs and 6 GB, one machine. Peak memory 5.92 GiB; all 4 CPUs busy throughout.
-- **One month (November 2025), Spark, 1 min 48 s to reprocess the month,** 7 min 19 s for the whole run including whole-history checks.
+- **100%, Spark, 15 min 23 s to rebuild the curated history,** 20 to 22 minutes for a whole run with the checks and the report, 4 CPUs and 6 GB, one machine. Peak memory 5.92 GiB; all 4 CPUs busy throughout.
+- **One month (November 2025), Spark, 2 min 15 s to rebuild the month,** 2 min 53 s to 3 min 7 s for the whole month run.
 
 ## Decision
 
@@ -42,7 +42,7 @@ What the job does not need today is more than one machine. Everything above ran 
 
 ## Consequences
 
-- 20 minutes of a 4-CPU machine for every full rebuild, and Spark's start-up and Java overhead even for small runs (the 2% copy takes almost 4 minutes, against Pandas' 33 seconds).
+- About 20 minutes of a 4-CPU machine for every full run (15 for the rebuild, 5 for the checks and the report), and Spark's start-up and Java overhead even for small runs (the 2% copy takes almost 4 minutes, against Pandas' 33 seconds).
 - More to understand and operate than a single script: a container, a catalog, table maintenance and a runbook.
 - **If this is wrong** (the history grows faster than expected), the first sign will be the full rebuild time in `run_log` creeping past 20 minutes. Moving to a bigger machine needs no code change.
 
@@ -52,12 +52,12 @@ What the job does not need today is more than one machine. Everything above ran 
 
 The work is limited by CPU and grows roughly in line with the rows, so on this machine:
 
-- A full rebuild would take about an hour, missing the 20-minute target.
-- One month would take about 5 minutes to reprocess.
+- A full rebuild would take about 45 minutes, and a whole run about an hour, missing the 20-minute target.
+- One month would take about 7 minutes to rebuild.
 - Memory would not grow in the same way: Spark's memory is set by its configuration, not by the data, and it spills the rest to disk. Disk would then be the limit to check.
 
 ### Flip point
 
-- **On this 4-CPU machine, the full rebuild takes 20 min 18 s, 18 s over its target at today's volume,** so it has no room for growth. The first fix is a bigger single machine: with 16 CPUs, the same code would handle about 4 times today's volume within 20 minutes, assuming the work keeps spreading evenly, as it does now.
+- **On this 4-CPU machine, the rebuild takes about 15 to 17 minutes at today's volume, and a whole run with the checks 20 to 22,** so there is little room for growth: about a third more data would take the rebuild past 20 minutes. The first fix is a bigger single machine: with 16 CPUs, the same code would rebuild about 4 to 5 times today's volume within 20 minutes, assuming the work keeps spreading evenly, as it does now.
 - **A cluster becomes worth its cost when the largest single machine available cannot meet the window, or the data no longer fits on one machine's disk.** By the estimate above that is somewhere beyond 4 times today's volume, and it has not been measured.
 - The pipeline needs no rewrite for either step: the same Spark code runs on a bigger machine or a cluster.

@@ -12,6 +12,8 @@ One customer, 100001 (written C0100001 in the newer exports), buys like a resell
 
 A promotion's lift compares its hours with the same hours in the weeks before. A few of this account's orders landing inside a two-hour sale, or inside one baseline week, can move a promotion's revenue lift far more than all ordinary shoppers together. The lift would then describe one buyer's timing, not the promotion.
 
+The account does not buy more during promotions: 7.4% of its delivered value falls inside promotion hours, exactly the same share as for everyone else. Its orders inside a sale are there by timing, not because of the sale. Yet inside promotion hours it is 35.4% of all delivered revenue (GHS 134.0 million), and in some sales most of it (60.5% of FS2506C).
+
 The orders look real: valid products and prices, mostly delivered. Nothing says they are errors.
 
 ## Decision

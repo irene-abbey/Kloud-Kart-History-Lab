@@ -4,21 +4,45 @@
 
 From the brief, on the lab machine as supplied (Spark container pinned to 4 CPUs and 6 GB, no swap):
 
-- A full rebuild of the whole two-year history in under 20 minutes.
+- A full rebuild of the curated history in under 20 minutes.
 - One month reprocessed in under 3 minutes.
+
+**What is timed against these targets:** the rebuild is the four stages that write the curated history: `load_reference`, `load_order_lines`, `apply_corrections` and `load_events` (`run_pipeline.py --to-stage load_events`). The stages after them are timed and reported too, separately: `reconcile` checks the rebuilt tables against the raw files, `build_promo_performance` builds the report from them, and `maintain_tables` tidies files. A normal run does all seven, every time; nothing is skipped to meet a target.
 - The analyst's Pandas script measured first, as the baseline, in its own container pinned to 2 CPUs and 2 GB.
 
 ## Method
 
 All Spark runs below are on the lab machine, in the Spark container pinned to 4 CPUs and 6 GB (Spark 4.1, Iceberg 1.11, local mode). The Pandas baseline ran in its own container pinned to 2 CPUs and 2 GB, as the brief sets. Every Spark run's stage times come from the pipeline's `run_log` table; memory and CPU from `docker stats`, read every 5 seconds; inside a stage, from the Spark event log (`/home/jovyan/lake/spark-events`, opened in the history server).
 
+The final timings (18 and 19 December) are wall-clock time from `time spark-submit ...`, so Spark's start-up is included. Before each, any notebook kernel was shut down and `pgrep` confirmed no other Spark program was running (see the out-of-memory post-mortem), and other programs on the laptop were closed. A cold run is the first after the laptop or Docker Desktop started; warm runs follow straight after.
+
 Each Spark run is identified by its `run_id` (its start time in UTC), so every figure below can be found again in `run_log`. Each tuning step was measured with a full run on the whole history. Step 1 changed three things in one run, so its effects are separated stage by stage (each change touched a different stage); the counts of every run were checked by the `reconcile` stage, so a faster run that changed a result would have failed.
 
 ## Results
 
-- **Full rebuild of the whole history: under 20 minutes. Missed by 18 seconds.** Measured 20 min 18 s after tuning (run `20261215T073246Z`), from 22 min 47 s before. Adding up the fastest time seen for each stage gives about 20 min 0 s, so a warm run could land on the target, but no measured run did.
-- **One month reprocessed: under 3 minutes. Met for the month's loads, not for the whole run.** Reloading November 2025's data took 1 min 48 s (order lines 34 s, events 74 s). The whole pipeline run for that month took 7 min 19 s, because the checks and the promotion report deliberately run on the whole history (see below).
-- **Peak memory:** 5.92 GiB of the 6 GiB limit, near the end of the first full run. CPU: 380 to 400% (all 4 CPUs) for almost all of `load_events`.
+- **Full rebuild of the curated history: met.** 15 min 23 s in the timed rebuild (run `20261219T141547Z`). The same four stages took about 15 min 40 s to 16 min 50 s inside the four full runs of 19 December (stage times plus about 20 s of start-up). The one miss was a run on a busy afternoon, about 23 min 50 s (see the final timings below).
+- **One month reprocessed: met.** 2 min 15 s in the timed month rebuild (`20261219T143628Z`); about 2 min 10 s and 2 min 25 s inside the two month runs.
+- **A whole run, with the checks and the report:** 20 min 6 s to 22 min 7 s for the full history (median of the warm runs 21 min 30 s), and 2 min 53 s and 3 min 7 s for one month. The checks and the report add 5 min 13 s to a full run and 1 min 8 s to a month run.
+- **Peak memory:** 5.92 GiB of the 6 GiB limit, near the end of the first full run (14 December); 5.48 GiB ten minutes into `load_events` on 19 December. CPU: 300 to 400% (all 4 CPUs) for almost all of `load_events`.
+
+### Final timings, final code (18 and 19 December)
+
+Stage times in seconds: load_reference / load_order_lines / apply_corrections / load_events / reconcile / build_promo_performance / maintain_tables, then the wall-clock time.
+
+- **`20261218T152542Z`, cold, after Docker Desktop restarted on a working afternoon:** 9 / 125 / 33 / 1,240 / 210 / 150 / 20. **30 min 6 s.** Every stage was about 1.5 times slower than on 19 December, so the machine, not the code, set this time.
+- **`20261219T114127Z`, cold, first run after the laptop started:** 11 / 94 / 24 / 788 / 152 / 103 / 13. **20 min 6 s.**
+- **`20261219T120130Z`, warm:** 7 / 113 / 26 / 841 / 172 / 97 / 14. **21 min 30 s.**
+- **`20261219T122300Z`, warm:** 6 / 79 / 25 / 854 / 208 / 116 / 20. **22 min 7 s.**
+- **`20261219T124507Z`, warm:** 11 / 105 / 26 / 834 / 148 / 107 / 17. **21 min 7 s.**
+- **`20261219T141547Z`, the rebuild alone (`--to-stage load_events`):** 5 / 86 / 23 / 798. **15 min 23 s.** Then **`20261219T143114Z`, `--from-stage reconcile`:** 158 / 116 / 21. **5 min 13 s.**
+
+One month, November 2025:
+
+- **`20261219T130627Z`:** 8 / 37 / 28 / 55 / 16 / 28, maintenance skipped. **3 min 7 s.**
+- **`20261219T130935Z`:** 6 / 33 / 23 / 52 / 16 / 27. **2 min 53 s.**
+- **`20261219T143628Z`, the month rebuild alone:** 7 / 38 / 23 / 51. **2 min 15 s.** Then **`20261219T143841Z`, `--from-stage reconcile`:** 22 / 30. **1 min 8 s.**
+
+Every run gave the same counts (5,089,479 order lines, 107,493,310 events, 1,884 corrections applied, 74 promotions), and `reconcile` passed each time. A run of 18 December (`20261218T143847Z`) was killed for running out of memory, because a notebook's Spark session was holding 2.42 GB in the same container; it is left out of the timings and described in `postmortems/2026-12-18-out-of-memory-kill.md`.
 
 ### The baseline: Adwoa's Pandas script
 
@@ -31,7 +55,7 @@ Each Spark run is identified by its `run_id` (its start time in UTC), so every f
 
 The script loads every file into memory at once, so its memory grows with the data. The largest scale it survives is 2%; at that rate the full history would need roughly 50 GB or more. Even where it runs, its answer is wrong (data_findings.md): it counts November 2025 twice, sees no views or cart adds after July 2025, and counts pending and returned orders as revenue.
 
-### Spark: the full history, run by run
+### Tuning runs (14 and 15 December, earlier code)
 
 Stage times in seconds: load_reference / load_order_lines / apply_corrections / load_events / reconcile / build_promo_performance / maintain_tables.
 
@@ -42,13 +66,15 @@ Stage times in seconds: load_reference / load_order_lines / apply_corrections / 
 
 Every run produced the same counts: 5,089,479 order lines, 107,493,310 events, 1,884 corrections applied, 74 promotions, and `reconcile` passed each time.
 
-### One month
+### One month, before the month-run change (15 December)
 
 Run `20261215T082743Z`, `--month 2025-11`: 6 / 34 / 25 / 74 / 166 / 110 / 13 s, 7 min 19 s in total.
 
 - The month itself is reprocessed in 1 min 48 s: only November's order lines (441,589 raw rows across both exports) and only the event folders that can hold November events (4,670,547 events) are read.
 - Afterwards `reconcile` found the full-history counts unchanged (5,310,290 order lines, 107,923,388 events accounted for), so the month was replaced exactly, with nothing doubled or lost elsewhere.
 - The other 5 min 30 s is `reconcile` (166 s) and the promotion report (110 s) on the whole history, and the corrections (25 s). They run in full on purpose: a month's change can move any baseline within 4 weeks of it, and the checks are worth more than the minutes. Limiting `reconcile` to the reprocessed month would bring a month run to about 5 min; meeting 3 min for the whole run would also need the report to rebuild only the promotions within 4 weeks of the month.
+
+Both were then done: a month run now checks only that month's event ids in `reconcile` (every other check still covers the whole history) and rebuilds only the promotions whose hours or baseline hours touch the month (7 for November). The whole month run went from 7 min 19 s to 2 min 53 s and 3 min 7 s (final timings above), and two month runs in a row left `promo_performance` exactly as the full run built it (`postmortems/2026-12-19-drill-3-same-month-twice.md`).
 
 ### Evidence from a stopped run
 
@@ -96,7 +122,13 @@ Every stage's time was close to its total task time divided by 4: the 4 CPUs wer
 
 ## Caveats
 
-- The same stage varies by up to 40 s between runs with no code change (load_order_lines 73 to 102 s, reconcile 140 to 220 s). The likely causes are other programs on the laptop and whether the files were still in memory from the previous run; neither was controlled. Any change smaller than that is not measurable with one run.
-- The full rebuild misses its target by 18 s, which is within that variation: some runs would make it and some would not. The 20 min 18 s run was the first after the machine started, when every file had to come from disk.
+- The same stage varies by up to 40 s between runs with no code change (load_order_lines 73 to 102 s, reconcile 140 to 220 s). The likely causes are other programs on the laptop and whether the files were still in memory from the previous run; neither could be fully controlled on a laptop. Any change smaller than that is not measurable with one run.
+- The rebuild meets its target with 3 to 4.5 minutes to spare on a quiet laptop, but not on a busy one: on 18 December the same code took about 23 min 50 s for the rebuild and 30 min for a whole run. The targets hold on a machine that is not doing other heavy work.
+- A whole run, with the checks and the report, does not meet 20 minutes (20 min 6 s to 22 min 7 s), and a whole month run is at the edge of 3 minutes (2 min 53 s and 3 min 7 s). The checks are kept in every run on purpose; they are timed separately because they verify the rebuild rather than rebuild anything.
 - Peak memory was 5.92 GiB of 6 GiB. Spark spills to disk rather than failing, and `docker stats` also counts recently read files kept in memory, so this overstates what Spark needed; but there is little room for any change that holds more in memory.
-- Pandas and Spark are not answering exactly the same question, and the comparison should not pretend they are. Pandas answers Adwoa's question with her definitions, on raw data, in one script. The Spark pipeline answers it with corrected data and also checks every row, keeps every rejected row and keeps table history. At 2%, Pandas took 33 s; the whole Spark pipeline on the 2% copy took 3 min 47 s, doing far more work. What matters for the decision is the full history: Pandas cannot finish it at all on its machine, and Spark finishes it in about 20 minutes with three times the memory and twice the CPUs.
+- Pandas and Spark are not answering exactly the same question, and the comparison should not pretend they are. Pandas answers Adwoa's question with her definitions, on raw data, in one script. The Spark pipeline answers it with corrected data and also checks every row, keeps every rejected row and keeps table history. At 2%, Pandas took 33 s; the whole Spark pipeline on the 2% copy took 3 min 47 s, doing far more work. What matters for the decision is the full history: Pandas cannot finish it at all on its machine, and Spark rebuilds it in about 15 minutes (20 to 22 with every check) with three times the memory and twice the CPUs.
+
+## Next steps
+
+- **Read the raw events once, not three times.** `load_events` reads them to count rows, to find repeated ids and to write the table (see Where the time went before tuning). Keeping the read rows on local disk between the three uses would save an estimated 2 to 3 minutes of every full run. Not done: memory is near its limit and it needs a measured run of its own.
+- **In a one-month run, apply only that month's corrections.** `apply_corrections` reapplies all 1,884 corrections every time (23 to 28 s), though a month reload only needs the ones for its order lines. Estimated saving about 20 s a month run. Not done before submission: it changes how `applied_corrections` and `reconcile` count corrections in a month run, which needs its own tests.

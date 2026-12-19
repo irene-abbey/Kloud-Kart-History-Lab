@@ -14,7 +14,7 @@ November 2025 was reprocessed on its own twice in a row, straight after a full r
 - **13:05:54** Full run (warm run 3) finished; its last `promo_performance` snapshot is `6756938054610158400`.
 - **13:06:27** Month run 1 (`20261219T130627Z`, `--month 2025-11`): 441,589 raw order lines read (220,838 loaded; 220,751 rejected as the older of November's two exports), 4,670,547 events loaded, reconcile clean, 7 promotions rebuilt (all reliable), maintenance skipped. 3 min 6.5 s.
 - **13:09:35** Month run 2 (`20261219T130935Z`): the same counts. 2 min 52.8 s.
-- **About 13:55** `compare_promo.py 6756938054610158400`: rows now 74, rows in the snapshot 74; rows that differ 0; rows gone or changed 0.
+- **About 13:55** `compare_promo.py 6756938054610158400` (then in `work/`, now `work/jobs/compare_promo.py`): rows now 74, rows in the snapshot 74; rows that differ 0; rows gone or changed 0.
 
 ## Background: a bug found before this drill
 

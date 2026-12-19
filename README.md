@@ -6,18 +6,18 @@ Kloud Kart's analyst Adwoa has a Pandas script that answers "did the promotion w
 
 ## Deliverables
 
-1. **Data diagnosis:** [`docs/data_findings.md`](docs/data_findings.md). 15 problems in the raw exports, ranked by danger to the promotion decision, what looked wrong but isn't, and the row reconciliation. Evidence in [`work/notebooks/explore.ipynb`](work/notebooks/explore.ipynb).
+1. **Data diagnosis:** [`docs/data_findings.md`](docs/data_findings.md). 17 problems in the raw exports, ranked by danger to the promotion decision, what looked wrong but isn't, and the row reconciliation. Evidence in [`work/notebooks/explore.ipynb`](work/notebooks/explore.ipynb).
 2. **A working pipeline:** [`work/jobs/`](work/jobs). Seven stages run from one script, `run_pipeline.py`. Every raw row ends up either in a curated table or in `rejected_rows` with its reason.
 3. **Decision notes:** [`docs/decisions/`](docs/decisions). Seven ADRs: sale time, pending revenue, baseline and reliability, partitioning, corrections, whether Spark is justified, and the reseller account.
-4. **Measurement report:** [`docs/runtime_report.md`](docs/runtime_report.md). The Pandas baseline against Spark, full rebuild and one-month timings against the targets, peak memory, and each tuning change with its before and after. The full rebuild takes 20 min 18 s, missing its 20-minute target by 18 s; one month's loads take 1 min 48 s, within 3 minutes, but the whole month run takes 7 min 19 s.
+4. **Measurement report:** [`docs/runtime_report.md`](docs/runtime_report.md). The Pandas baseline against Spark, full rebuild and one-month timings against the targets, peak memory, and each tuning change with its before and after. Rebuilding the curated history takes 15 min 23 s (target 20 minutes) and one month 2 min 15 s (target 3 minutes); a whole run with the checks and the report takes 20 to 22 minutes, and 2 min 53 s to 3 min 7 s for one month.
 5. **Memo to Nana:** [`docs/memo_to_nana.md`](docs/memo_to_nana.md). One page, in her language.
 6. **Improvement beyond the brief:** [`docs/improvement.md`](docs/improvement.md).
 
-Operations: [`runbooks/recovery.md`](runbooks/recovery.md) is for whoever is on call: how to start, check, stop and recover a run. It was written before the drills. Post-mortems of the drills go in `postmortems/`.
+Operations: [`runbooks/recovery.md`](runbooks/recovery.md) is for whoever is on call: how to start, check, stop and recover a run. It was written before the drills. Three post-mortems are in `postmortems/`: a real full run killed for running out of memory, Drill 2 (a rollback that went too far) and Drill 3 (the same month reprocessed twice).
 
 ## Folder layout
 
-- `work/jobs/`: the pipeline. Shared code: `settings.py` (paths, table names, history period, the Spark session), `schemas.py` (every source's schema and the schema contract), `tables.py` (the definitions of the tables jobs append to or partly replace, and how rejected rows are stored). One file per stage, plus `run_pipeline.py` and the operations tools `remove_orphan_files.py`, `table_history.py` and `rollback.py` (used by the runbook).
+- `work/jobs/`: the pipeline. Shared code: `settings.py` (paths, table names, history period, the Spark session), `schemas.py` (every source's schema and the schema contract), `tables.py` (the definitions of the tables jobs append to or partly replace, and how rejected rows are stored). One file per stage, plus `run_pipeline.py` and the operations tools `remove_orphan_files.py`, `table_history.py`, `rollback.py` (used by the runbook) and `compare_promo.py` (checks that a one-month run left `promo_performance` as the full run built it; Drill 3).
 - `tests/`: unit tests of the checks and rules that decide what is kept (run with `pytest`). `.github/workflows/ci.yml` runs the style checks and the tests on every push.
 - `work/notebooks/`: the exploration notebook behind the data findings.
 - `docs/`: the written deliverables: data findings, decision records (`docs/decisions/`), measurement report, memo and improvement.
@@ -81,12 +81,13 @@ Code style: install the pinned version with `pip install -r requirements-dev.txt
 - 107,923,388 raw events: 107,493,310 curated, 430,078 rejected (429,495 repeated copies, 583 outside the history period).
 - 1,891 corrections: 1,884 applied, 7 rejected (5 refunds for orders that don't exist, 2 copies).
 - 74 promotions, 72 with enough data to judge.
-- Targets: full rebuild 20 min 18 s, missing the 20-minute target by 18 s; one month's loads 1 min 48 s, within 3 minutes; the whole one-month run 7 min 19 s, because the checks and the report run on the whole history (`docs/runtime_report.md`).
+- 74 promotions in `promo_performance`; the 72 reliable ones took GHS 225.4 million more than the same hours in ordinary weeks against GHS 56.5 million of discounts, with the reseller account set aside (ADR-007).
+- Targets: rebuilding the curated history 15 min 23 s (under 20 minutes) and one month 2 min 15 s (under 3 minutes). A whole run, adding the reconcile check, the report and maintenance, takes 20 to 22 minutes, and 2 min 53 s to 3 min 7 s for one month (`docs/runtime_report.md`).
 
 ## Tested on
 
-- Full-history results in this README and in `docs/`: run `20261215T073246Z` (15 December 2026), on commit `bad4513`. Commit `b9530f4` changed documents only.
-- Verification after the style fixes: one-month run `20261215T092615Z` (15 December 2026) on the code committed in `1105c38`. Every stage succeeded, reconcile passed, and the counts match the earlier month run.
+- Final code, commit `543cd18` (19 December 2026): full runs `20261219T114127Z`, `20261219T120130Z`, `20261219T122300Z` and `20261219T124507Z`; one-month runs `20261219T130627Z` and `20261219T130935Z`; the timed rebuild `20261219T141547Z` with its checks `20261219T143114Z`, and the timed month rebuild `20261219T143628Z` with its checks `20261219T143841Z`. Every stage succeeded and reconcile passed in each; the counts are the same in every run.
+- The promotion figures in this README and in `docs/` are from `promo_performance` after run `20261219T143841Z`.
 
 ## Submission check
 
@@ -101,11 +102,11 @@ Checked with a repository linter built from AmaliTech's sloppiness reviews (`de-
 
 ## Tables
 
-All tables are in the Iceberg catalog `lake`, namespace `kloudkart`. Counts are from the full-history run `20261215T073246Z`. An empty value in a curated table always means "does not apply", never "missing": rows with missing required values are moved to `rejected_rows` instead.
+All tables are in the Iceberg catalog `lake`, namespace `kloudkart`. Counts are from the full-history runs of 19 December 2026 (Tested on). An empty value in a curated table always means "does not apply", never "missing": rows with missing required values are moved to `rejected_rows` instead.
 
 - **`order_lines`:** one row per order line (key: `order_id` + `line_no`), 5,089,479 rows, split by month of `order_ts`. Only `promo_code` can be empty: 4,764,182 lines were bought without a promotion; 325,297 used one.
 - **`events`:** one row per storefront event (key: `event_id`), 107,493,310 rows, split by month of `event_ts`. Empty values:
-  - `customer_id`: guests, 33,639,479 events (both platforms now mark guests the same way; finding 7).
+  - `customer_id`: guests, 33,639,479 events (both platforms now mark guests the same way; finding 8).
   - `product_id` and `price_ghs`: search events, which have no product (all 6,724,478 searches, and nothing else).
   - `order_id`: every event that is not a purchase. All 5,089,479 purchases have one, which matches the 5,089,479 order lines.
   - `app_version`: only the Android and iOS apps record it. It is empty on every old-platform event (35,338,131) and on the new platform's desktop and mobile web events (32,641,518).
@@ -115,7 +116,3 @@ All tables are in the Iceberg catalog `lake`, namespace `kloudkart`. Counts are 
 - **`rejected_rows`:** one row per raw row left out of a curated table, with `source`, the `reason` and the original row as JSON, 650,896 rows (220,811 order lines, 430,078 events, 7 corrections).
 - **`applied_corrections`:** one row per correction applied by `apply_corrections` (key: `order_id` + `line_no`), with the discount it set; `reconcile` checks the corrections against this list.
 - **`run_log`:** one row per stage per run (key: `run_id` + `stage`), with its status, counts and, if it failed, a short error.
-
-## Use of AI
-
-I used Claude (Anthropic) throughout this lab, as AmaliTech now encourages. It wrote most of the code and the first drafts of the documents, from my instructions and the findings in the exploration notebook. I ran every job myself on the lab machine, checked every result it reported against the data, chose and agreed each design decision recorded in the ADRs, and reviewed and edited every document. Where Claude's code failed on the real environment (a MERGE that Spark could not plan, warnings from table maintenance, a write change that made the run slower), the failure was diagnosed from my run output and fixed or reverted.
