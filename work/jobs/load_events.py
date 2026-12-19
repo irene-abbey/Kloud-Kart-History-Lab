@@ -172,7 +172,7 @@ def count_raw(rows: DataFrame, month: str | None = None) -> int:
     return raw_counts["raw"]
 
 
-def keep_first_delivery(passed: DataFrame, repeated_ids: DataFrame):
+def keep_first_delivery(passed: DataFrame, repeated_ids: DataFrame) -> tuple[DataFrame, DataFrame]:
     """Split events that passed the checks into (kept, superseded) (finding 3).
 
     Only events whose id is in repeated_ids go through the window; the rest are kept as

@@ -28,7 +28,8 @@ def test_reseller_orders_are_reported_apart_from_the_promotion_measures(spark):
     start = datetime(2025, 11, 20, 18, tzinfo=UTC)
     promotions = spark.createDataFrame(
         [("FS-NOV", "November sale", "Phones", 20, start, start.replace(hour=20))],
-        "promo_code string, promo_name string, category string, discount_pct int, starts_at timestamp, ends_at timestamp",
+        "promo_code string, promo_name string, category string, discount_pct int, "
+        "starts_at timestamp, ends_at timestamp",
     )
     products = spark.createDataFrame([(1, "Phones")], "product_id int, category string")
     sale = start.replace(minute=30)

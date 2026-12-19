@@ -20,12 +20,12 @@ Each Spark run is identified by its `run_id` (its start time in UTC), so every f
 
 ## Results
 
-- **Full rebuild of the curated history: met.** 15 min 23 s in the timed rebuild (run `20261219T141547Z`). The same four stages took about 15 min 40 s to 16 min 50 s inside the four full runs of 19 December (stage times plus about 20 s of start-up). The two misses were both on the busy afternoon of 18 December, about 23 min 50 s and 23 min (see the final timings below).
+- **Full rebuild of the curated history: met.** 15 min 23 s in the timed rebuild (run `20261219T141547Z`). The same four stages took about 15 min 40 s to 16 min 50 s inside the five full runs of 19 December, including the run on the final commit (stage times plus about 20 s of start-up). The two misses were both on the busy afternoon of 18 December, about 23 min 50 s and 23 min (see the final timings below).
 - **One month reprocessed: met.** 2 min 15 s in the timed month rebuild (`20261219T143628Z`); about 2 min 10 s and 2 min 25 s inside the two month runs.
-- **A whole run, with the checks and the report:** 20 min 6 s to 22 min 7 s for the full history (median of the warm runs 21 min 30 s), and 2 min 49 s to 3 min 7 s for one month. The checks and the report add 5 min 13 s to a full run and 1 min 8 s to a month run.
+- **A whole run, with the checks and the report:** 20 min 6 s to 22 min 7 s for the full history (median of the three warm runs on `543cd18`, 21 min 30 s; the final-commit run, 20 min 41 s, was warm, after the dev checks), and 2 min 49 s to 3 min 7 s for one month. The checks and the report add 5 min 13 s to a full run and 1 min 8 s to a month run.
 - **Peak memory:** 5.92 GiB of the 6 GiB limit, near the end of the first full run (14 December); 5.48 GiB ten minutes into `load_events` on 19 December. CPU: 300 to 400% (all 4 CPUs) for almost all of `load_events`.
 
-### Final timings, final code (18 and 19 December)
+### Timed runs (code `543cd18`, 18 and 19 December), then the final commit
 
 Stage times in seconds: load_reference / load_order_lines / apply_corrections / load_events / reconcile / build_promo_performance / maintain_tables, then the wall-clock time.
 
@@ -49,7 +49,7 @@ On the final commit, `8443193`, after the last code changes:
 - **`20261219T185113Z`, full run:** 6 / 77 / 23 / 826 / 171 / 106 / 21. **20 min 41 s**; the four rebuild stages 932 s.
 - **`20261219T191158Z`, one month:** 6 / 35 / 23 / 47 / 16 / 27. **2 min 49 s**, under 3 minutes for the whole month run.
 
-Every run gave the same counts (5,089,479 order lines, 107,493,310 events, 1,884 corrections applied, 74 promotions), and `reconcile` passed each time. A run of 18 December (`20261218T143847Z`) was killed for running out of memory, because a notebook's Spark session was holding 2.42 GB in the same container; it is left out of the timings and described in `postmortems/2026-12-18-out-of-memory-kill.md`.
+Every complete run gave the same counts (5,089,479 order lines, 107,493,310 events, 1,884 corrections applied, 74 promotions), and `reconcile` passed each time. A run of 18 December (`20261218T143847Z`) was killed for running out of memory, because a notebook's Spark session was holding 2.42 GB in the same container; it is left out of the timings and described in `postmortems/2026-12-18-out-of-memory-kill.md`.
 
 ### The baseline: Adwoa's Pandas script
 

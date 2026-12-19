@@ -6,6 +6,7 @@ listed here and stops the pipeline with a clear message if a file matches none
 of them, so a changed column can't quietly produce wrong numbers.
 """
 
+import csv
 import glob
 import os
 
@@ -31,6 +32,9 @@ DELIVERED = "delivered"
 PENDING = "pending"
 KNOWN_STATUSES = [DELIVERED, PENDING, "cancelled", "returned"]
 KNOWN_CHANNELS = ["web", "app", "whatsapp"]
+# Free items: a promo code that is not in the calendar, with a 0.00 price and discount by
+# design (data_findings.md, what looked wrong but isn't).
+FREE_ITEM_CODE = "FREEGIFT"
 # Raw event name on either platform -> curated name (finding 2). The only place names are mapped.
 EVENT_TYPE_NAMES = {
     "page_view": "view",
@@ -208,7 +212,7 @@ def check_csv_header(path: str, columns: list) -> None:
     if not os.path.isfile(path):
         raise SchemaContractError(f"Missing file {path}.")
     with open(path, encoding="utf-8") as handle:
-        header = handle.readline().strip().lstrip("\ufeff").split(",")
+        header = [name.lstrip("\ufeff").strip() for name in next(csv.reader(handle), [])]
     expected = [column[0] for column in columns]
     if header != expected:
         raise SchemaContractError(

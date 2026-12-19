@@ -22,10 +22,6 @@ import schemas
 import settings
 from pyspark.sql import functions as F
 
-# Free items: a promo code that is not in the calendar and has a 0.00 discount by design
-# (data_findings.md, what looked wrong but isn't).
-FREE_ITEM_CODE = "FREEGIFT"
-
 
 def raw_parquet_rows(folder: str, versions: dict) -> int:
     """Count the rows in every Parquet file under a folder, from each file's footer.
@@ -104,7 +100,7 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
     must_equal("order_lines_unknown_product", orders.join(products, "product_id", "left_anti").count(), 0)
     must_equal(
         "order_lines_unknown_promo_code",
-        orders.filter(F.col("promo_code").isNotNull() & (F.col("promo_code") != FREE_ITEM_CODE))
+        orders.filter(F.col("promo_code").isNotNull() & (F.col("promo_code") != schemas.FREE_ITEM_CODE))
         .join(promotions, "promo_code", "left_anti")
         .count(),
         0,
@@ -114,7 +110,9 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
     must_equal(
         "promo_lines_zero_discount",
         orders.filter(
-            F.col("promo_code").isNotNull() & (F.col("promo_code") != FREE_ITEM_CODE) & (F.col("discount_ghs") == 0)
+            F.col("promo_code").isNotNull()
+            & (F.col("promo_code") != schemas.FREE_ITEM_CODE)
+            & (F.col("discount_ghs") == 0)
         ).count(),
         0,
     )

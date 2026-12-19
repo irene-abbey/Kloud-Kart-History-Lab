@@ -18,6 +18,8 @@ from datetime import UTC, datetime, timedelta
 
 import settings
 
+# Every run so far reported snapshots_expired 0: the oldest snapshot is from 14 December 2026,
+# so none is old enough yet. The first ones expire after 13 January 2027.
 SNAPSHOT_RETENTION_DAYS = 30
 # Only files below this size are combined. Files of several MB already read quickly, and
 # merging them would rewrite millions of rows every run for little gain (tuning step 1,

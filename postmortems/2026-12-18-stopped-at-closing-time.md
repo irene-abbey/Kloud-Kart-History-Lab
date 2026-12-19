@@ -27,9 +27,9 @@ The second of a planned series of warm timing runs (`20261218T162515Z`) was stop
 ## What did not work
 
 - **No run-log row for the stop.** Ctrl+C in the terminal goes to every program started there, so Spark stopped at the same moment as the Python script, and the `stopped (Ctrl+C)` row could not be written. The run log shows only the two stages that finished.
-- **`order_lines` was left without the corrections overnight.** A stop between `load_order_lines` and `apply_corrections` always does this; nothing warned that the table was in that state.
+- **`order_lines` was left without the corrections overnight.** A stop between `load_order_lines` and `apply_corrections` always does this. Nothing warned at the time; `reconcile` would have caught it (`applied_corrections_not_in_order_lines` above 0) if anyone had run it before the next full run.
 
 ## Changes
 
 - **`run_pipeline.py`:** if the stop row cannot be written because Spark has already stopped, the runner now says so in the terminal instead of failing again, and still releases the lock. Owner: Irene Djagbley Abbey. Date: 19 December 2026.
-- **Runbook, section 6:** stop a run only between stages when it can be avoided; if a run stops after `load_order_lines`, rerun from that stage before anyone uses the tables. Owner: Irene Djagbley Abbey. Date: 19 December 2026.
+- **Runbook, section 6:** stop a run between stages when it can be avoided; after any stop, run `--from-stage reconcile` (or restart from the stopped stage) before anyone uses the tables; if a run stops after `load_order_lines`, rerun from that stage. Owner: Irene Djagbley Abbey. Date: 19 December 2026.

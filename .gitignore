@@ -8,3 +8,5 @@ __pycache__/
 .ipynb_checkpoints/
 .DS_Store
 *.csv
+# Shared copies of the repository are made outside it: git archive -o ../repo.zip HEAD
+*.zip

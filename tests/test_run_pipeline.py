@@ -37,3 +37,17 @@ def test_a_plain_kill_during_a_run_still_releases_the_lock(tmp_path, monkeypatch
 def test_from_stage_after_to_stage_is_refused():
     with pytest.raises(ValueError, match="comes after"):
         run_pipeline.stage_range("reconcile", "load_events")
+
+
+def test_a_kill_inside_a_stage_is_written_to_the_run_log_as_stopped(monkeypatch):
+    logged = []
+    monkeypatch.setattr(run_pipeline, "log_stage", lambda *args, **kwargs: logged.append((args[3], args[6])))
+
+    def killed(*args):
+        run_pipeline.stop_on_sigterm(15, None)
+
+    monkeypatch.setattr(run_pipeline, "STAGES", [("only_stage", killed, "full")])
+    monkeypatch.setattr(run_pipeline, "STAGE_NAMES", ["only_stage"])
+    with pytest.raises(SystemExit):
+        run_pipeline.run_stages(None, "run", "history", None, 0, 0)
+    assert logged == [("only_stage", "stopped (killed)")]

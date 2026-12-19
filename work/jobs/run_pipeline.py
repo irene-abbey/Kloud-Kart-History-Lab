@@ -160,8 +160,9 @@ def run_stages(spark, run_id: str, dataset: str, month: str | None, first: int, 
             finished = datetime.now(UTC)
             message = short_error(error)
             log_stage(spark, run_id, stage_no, stage, dataset, month, "failed", now, finished, error=message)
-            for later_no, (later, _, _) in enumerate(STAGES[stage_no:], start=stage_no + 1):
-                log_stage(spark, run_id, later_no, later, dataset, month, "not run (earlier stage failed)", now)
+            for later_position in range(position + 1, len(STAGES)):
+                status = "skipped (--to-stage)" if later_position > last else "not run (earlier stage failed)"
+                log_stage(spark, run_id, later_position + 1, STAGE_NAMES[later_position], dataset, month, status, now)
             restart = RECONCILE_RESTART if stage == "reconcile" else stage
             print(
                 f"Stage {stage} failed after {(finished - now).total_seconds():.0f}s. Later stages not run. "

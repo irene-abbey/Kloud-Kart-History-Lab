@@ -38,7 +38,8 @@ def make_rows(spark, rows):
     ]
     schema = (
         "order_id string, line_no int, customer_id long, product_id int, quantity int, unit_price_ghs decimal(12,2), "
-        "discount_ghs decimal(12,2), promo_code string, order_ts timestamp, channel string, city string, status string, "
+        "discount_ghs decimal(12,2), promo_code string, order_ts timestamp, channel string, city string, "
+        "status string, "
         "exported_at timestamp, export_date date, record_month string, record string, reason string"
     )
     return spark.createDataFrame(data, schema)

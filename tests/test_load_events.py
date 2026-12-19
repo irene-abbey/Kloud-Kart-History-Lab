@@ -1,4 +1,5 @@
-"""Event values are made the same on both platforms, bad events are rejected with a reason, and repeats are kept once (findings 2, 3, 8, 10, 14)."""
+"""Events from both platforms are made the same, bad ones are rejected with a reason,
+and repeats are kept once (findings 2, 3, 8, 10, 14)."""
 
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -26,6 +27,7 @@ def test_both_platforms_get_the_same_names_prices_and_guests(spark):
             ("old", "page_view", at(2025, 3, 1, 10), 249.99, None, None),  # old platform: cedis, guest empty
             ("new", "view", at(2025, 8, 1, 10), None, 24999, 0),  # new platform: pesewas, guest 0
             ("cart", "cart_add", at(2025, 3, 1, 10), 10.0, None, 42),
+            ("half", "view", at(2025, 3, 1, 10), 2.675, None, 42),  # a double just below 2.675
         ],
     )
     by_id = {r["event_id"]: r for r in rows}
@@ -34,6 +36,7 @@ def test_both_platforms_get_the_same_names_prices_and_guests(spark):
     assert by_id["old"]["curated_price"] == by_id["new"]["curated_price"] == Decimal("249.99")
     assert by_id["old"]["curated_customer"] is None and by_id["new"]["curated_customer"] is None
     assert by_id["cart"]["curated_customer"] == 42
+    assert by_id["half"]["curated_price"] == Decimal("2.68")  # rounded as a decimal, not as a double
     assert all(r["reason"] is None for r in rows)
 
 

@@ -35,7 +35,8 @@ def promotions(spark):
                 datetime(2026, 3, 5, 20, tzinfo=UTC),
             ),
         ],
-        "promo_code string, promo_name string, category string, discount_pct int, starts_at timestamp, ends_at timestamp",
+        "promo_code string, promo_name string, category string, discount_pct int, "
+        "starts_at timestamp, ends_at timestamp",
     )
 
 

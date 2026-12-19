@@ -8,7 +8,7 @@
 
 ## Context
 
-One customer, 100001 (written C0100001 in the newer exports), buys like a reseller: 35,637 order lines, 29,668 of them with 50 or more units (up to 200), worth GHS 2,251,787,242. That is 35.4% of the value of all order lines; the next largest customer is 0.1% (data_findings.md, finding 16; `work/notebooks/explore.ipynb`).
+One customer account (its id is in `RESELLER_CUSTOMER_IDS` and in data_findings.md, finding 16) buys like a reseller: 35,637 order lines, 29,668 of them with 50 or more units (up to 200), worth GHS 2,251,787,242. That is 35.4% of the value of all order lines; the next largest customer is 0.1% (data_findings.md, finding 16; `work/notebooks/explore.ipynb`).
 
 A promotion's lift compares its hours with the same hours in the weeks before. A few of this account's orders landing inside a two-hour sale, or inside one baseline week, can move a promotion's revenue lift far more than all ordinary shoppers together. The lift would then describe one buyer's timing, not the promotion.
 
