@@ -121,6 +121,14 @@ def run(
         settings.release_run_lock()
 
 
+def record_stop_without_spark(run_id: str, stage: str, dataset: str, month: str | None, how: str, when) -> None:
+    """Add one line for a stop that run_log could not take, because Spark had already stopped."""
+    line = f"{when:%Y-%m-%d %H:%M:%S} UTC run {run_id} ({dataset}, {month or 'all months'}): stopped ({how}) in {stage}"
+    with open(settings.STOPPED_RUNS_FILE, "a", encoding="utf-8") as handle:
+        handle.write(line + "\n")
+    print(f"Spark had already stopped, so the stop was written to {settings.STOPPED_RUNS_FILE}, not run_log.")
+
+
 def run_stages(spark, run_id: str, dataset: str, month: str | None, first: int, last: int) -> bool:
     """The stages from position first to last, logged one by one. Called by run() once it holds the run lock."""
     print(
@@ -146,13 +154,14 @@ def run_stages(spark, run_id: str, dataset: str, month: str | None, first: int, 
             counts = job(spark, dataset, month) if month and in_month_run == "month" else job(spark, dataset)
         except (KeyboardInterrupt, SystemExit) as stop:
             # Ctrl+C, or a plain kill turned into SystemExit: record where the run stopped, so
-            # run_log shows it. If the same Ctrl+C also stopped Spark, the row cannot be written;
-            # the lock is still released by run()'s finally block.
+            # run_log shows it. If the same Ctrl+C also stopped Spark, the row cannot be written,
+            # so the stop goes to STOPPED_RUNS_FILE instead; the lock is still released by run().
             how = "Ctrl+C" if isinstance(stop, KeyboardInterrupt) else "killed"
+            stopped_at = datetime.now(UTC)
             try:
-                log_stage(spark, run_id, stage_no, stage, dataset, month, f"stopped ({how})", now, datetime.now(UTC))
+                log_stage(spark, run_id, stage_no, stage, dataset, month, f"stopped ({how})", now, stopped_at)
             except Exception:  # noqa: BLE001 - Spark may already be gone; stopping matters more than the row
-                print("Could not write the stop to run_log: Spark had already stopped.")
+                record_stop_without_spark(run_id, stage, dataset, month, how, stopped_at)
             print(f"Stopped during {stage}. Restart with --from-stage {stage} (runbooks/recovery.md, section 7).")
             raise
         except Exception as error:  # noqa: BLE001 - any failure must stop the run and be logged, whatever its type

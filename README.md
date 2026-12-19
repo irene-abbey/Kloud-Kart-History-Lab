@@ -59,6 +59,7 @@ spark-submit run_pipeline.py --dataset history
 - One month only: `spark-submit run_pipeline.py --dataset history --month 2025-11`.
 - The 2% practice copy, in its own tables: `KK_NAMESPACE=lake.kloudkart_dev spark-submit run_pipeline.py --dataset dev`.
 - Restart from a failed stage: `--from-stage <stage>`. Rebuild the curated tables only: `--to-stage load_events`.
+- Access while running: JupyterLab at `http://localhost:8888/lab?token=<your JUPYTER_TOKEN>`, the Spark UI at `http://localhost:4040`.
 - Stop the environment: `docker compose down`. Never add `-v`: it deletes the generated data and every curated table.
 - Checking a run, recovering from a failure and rolling a table back: [`runbooks/recovery.md`](runbooks/recovery.md).
 
@@ -81,9 +82,9 @@ Versions: Python and every library are pinned in `.python-version` and `requirem
 
 ## Tested on
 
-- **Timed runs:** commit `543cd18`, 19 December 2026; run ids are in `docs/runtime_report.md`.
+- **Timed runs:** 18 and 19 December 2026, the 19 December set on commit `543cd18`; run ids are in `docs/runtime_report.md`.
 - **Final full-history runs:** commit `8443193`, full run `20261219T185113Z` (20 min 41 s) and one-month run `20261219T191158Z` (2 min 49 s). Every stage succeeded, reconcile passed, and the counts matched every earlier run. The four commits between `543cd18` and `8443193` changed documents, names and logging, and added tests; none changed a count.
-- **Later commits** (19 December evening) move shared values into `schemas.py` and `tables.py`, label skipped stages correctly in `run_log`, and add tests. None changes a count; each was checked with a full run on the dev copy, which gave the same counts.
+- **Later commits** (19 December evening, up to `8be6085`, the final code) move the reject reasons and rejected-row columns into `schemas.py` and `tables.py`, round event prices once, label skipped stages correctly, record a stop that run_log cannot take, and add tests. None changes a count. Each was checked with a full run on the dev copy, and `8be6085` by dev run `20261219T204849Z`: every stage succeeded, with the same counts as the dev runs before these commits. The dev run-log rows of 19 December are in `docs/evidence/run_log_dev.md`.
 - The promotion figures are from `promo_performance` after run `20261219T143841Z`; the final runs rebuilt the same 74 rows. Every history run's stage times are in `docs/evidence/run_log_final.md`.
 - Commit messages before 15 December, and `31d10de` on 15 December, do not use the `type: description` form; pushed history is not rewritten.
 

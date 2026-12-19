@@ -31,5 +31,5 @@ The second of a planned series of warm timing runs (`20261218T162515Z`) was stop
 
 ## Changes
 
-- **`run_pipeline.py`:** if the stop row cannot be written because Spark has already stopped, the runner now says so in the terminal instead of failing again, and still releases the lock. Owner: Irene Djagbley Abbey. Date: 19 December 2026.
+- **`run_pipeline.py`:** if the stop row cannot be written because Spark has already stopped, the runner no longer fails again: it writes the stop to `/home/jovyan/lake/stopped_runs.log` (run, stage and time) and still releases the lock. Owner: Irene Djagbley Abbey. Date: 19 December 2026.
 - **Runbook, section 6:** stop a run between stages when it can be avoided; after any stop, run `--from-stage reconcile` (or restart from the stopped stage) before anyone uses the tables; if a run stops after `load_order_lines`, rerun from that stage. Owner: Irene Djagbley Abbey. Date: 19 December 2026.

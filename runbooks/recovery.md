@@ -115,7 +115,7 @@ Stopping mid-write is safe for the curated tables. Each table changes in one com
 
 ## 7. Recover after a failed or stopped run
 
-1. **Find where it stopped.** Run the run log check (section 4). The stage marked `failed` has its reason in `error`. If the run was killed, the stage it was in has no row at all for that run: the stage after the last `succeeded` is the one that was running.
+1. **Find where it stopped.** Run the run log check (section 4). The stage marked `failed` has its reason in `error`. If the run was killed, the stage it was in has no row at all for that run: the stage after the last `succeeded` is the one that was running. A stop that run_log could not take, because Ctrl+C had also stopped Spark, is a line in `/home/jovyan/lake/stopped_runs.log` instead: `docker compose exec spark tail /home/jovyan/lake/stopped_runs.log`.
 2. **Read the reason, and fix the cause first** (section 8 lists every message the pipeline gives). Restarting without fixing the cause gives the same failure.
 3. **See what state the tables were left in.** For the table the stage writes (section 1), list its history:
 

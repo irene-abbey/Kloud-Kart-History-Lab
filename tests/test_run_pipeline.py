@@ -51,3 +51,24 @@ def test_a_kill_inside_a_stage_is_written_to_the_run_log_as_stopped(monkeypatch)
     with pytest.raises(SystemExit):
         run_pipeline.run_stages(None, "run", "history", None, 0, 0)
     assert logged == [("only_stage", "stopped (killed)")]
+
+
+def test_a_stop_after_spark_has_gone_is_written_to_the_stopped_runs_file(tmp_path, monkeypatch):
+    import settings
+
+    stopped_file = tmp_path / "stopped_runs.log"
+    monkeypatch.setattr(settings, "STOPPED_RUNS_FILE", str(stopped_file))
+
+    def spark_gone(*args, **kwargs):
+        raise RuntimeError("Spark has stopped")
+
+    def ctrl_c(*args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(run_pipeline, "log_stage", spark_gone)
+    monkeypatch.setattr(run_pipeline, "STAGES", [("only_stage", ctrl_c, "full")])
+    monkeypatch.setattr(run_pipeline, "STAGE_NAMES", ["only_stage"])
+    with pytest.raises(KeyboardInterrupt):
+        run_pipeline.run_stages(None, "20261219T000000Z", "history", None, 0, 0)
+    line = stopped_file.read_text()
+    assert "run 20261219T000000Z" in line and "stopped (Ctrl+C) in only_stage" in line

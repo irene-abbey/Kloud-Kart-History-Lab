@@ -37,7 +37,7 @@ KNOWN_CHANNELS = ["web", "app", "whatsapp"]
 FREE_ITEM_CODE = "FREEGIFT"
 # Reasons a raw row is rejected, as stored in rejected_rows.reason. Every stage and test
 # uses these names, so one reason is always spelled one way.
-# Order lines (load_order_lines.py).
+# Order lines:
 REASON_MISSING_ORDER_KEY = "missing order_id or line_no"
 REASON_BAD_CUSTOMER_ID = "customer_id missing or not in the C plus 7 digits format"
 REASON_MISSING_PRODUCT = "missing product_id"
@@ -47,13 +47,13 @@ REASON_ORDER_TIME_OUTSIDE_HISTORY = "order time missing or outside the history p
 REASON_UNKNOWN_STATUS = "unknown status"
 REASON_UNKNOWN_CHANNEL = "unknown channel"
 REASON_SUPERSEDED_EXPORT = "superseded by a later export of the same order line"
-# Events (load_events.py).
+# Events:
 REASON_MISSING_EVENT_ID = "missing event_id"
 REASON_EVENT_TIME_OUTSIDE_HISTORY = "event time missing or outside the history period"
 REASON_UNKNOWN_EVENT_TYPE = "unknown event type"
 REASON_BAD_EVENT_PRICE = "price missing on a non-search event, or negative"
 REASON_REPEATED_EVENT = "repeated copy of an event already kept (same event_id)"
-# Finance's corrections (apply_corrections.py).
+# Corrections:
 REASON_MISSING_CORRECTION_FIELDS = "missing order_id, line_no or correct discount"
 REASON_NEGATIVE_CORRECTION = "negative correct discount"
 REASON_LINE_NOT_FOUND = "order line not found in the orders"

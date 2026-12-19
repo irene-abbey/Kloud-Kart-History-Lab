@@ -67,6 +67,9 @@ SESSION_TIME_ZONE = "UTC"
 # switched off) leaves it behind: runbooks/recovery.md, section 6, says how to confirm
 # that nothing is running and remove it.
 RUN_LOCK = "/home/jovyan/lake/pipeline.lock"
+# A run stopped when Spark is already gone cannot write its stop to run_log, so it adds a
+# line here instead, next to the lock (runbooks/recovery.md, section 7).
+STOPPED_RUNS_FILE = "/home/jovyan/lake/stopped_runs.log"
 
 
 class RunInProgressError(RuntimeError):
