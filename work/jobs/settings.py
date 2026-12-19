@@ -29,6 +29,19 @@ REJECTED_ROWS_TABLE = f"{NAMESPACE}.rejected_rows"
 PROMO_PERFORMANCE_TABLE = f"{NAMESPACE}.promo_performance"
 APPLIED_CORRECTIONS_TABLE = f"{NAMESPACE}.applied_corrections"
 RUN_LOG_TABLE = f"{NAMESPACE}.run_log"
+# Every curated table by its short name, for the tools that work on any of them
+# (maintain_tables.py, remove_orphan_files.py, rollback.py), and the catalog they live in.
+CURATED_TABLES = {
+    "products": PRODUCTS_TABLE,
+    "promotions": PROMOTIONS_TABLE,
+    "order_lines": ORDER_LINES_TABLE,
+    "events": EVENTS_TABLE,
+    "rejected_rows": REJECTED_ROWS_TABLE,
+    "promo_performance": PROMO_PERFORMANCE_TABLE,
+    "applied_corrections": APPLIED_CORRECTIONS_TABLE,
+    "run_log": RUN_LOG_TABLE,
+}
+CATALOG = NAMESPACE.split(".")[0]
 
 # The history period Nana asked about: from HISTORY_START (included) up to
 # HISTORY_END (not included). Events outside it are rejected (data_findings.md, finding 10).

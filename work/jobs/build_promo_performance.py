@@ -27,8 +27,7 @@ reads only the events and order lines around their hours. The other rows stay as
 
 import argparse
 
-import load_events
-import load_order_lines
+import schemas
 import settings
 from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
@@ -41,9 +40,9 @@ MIN_ORDERS = 30
 MIN_BASELINE_WEEKS = 2
 ALL_PRODUCTS = "ALL"  # the promotion calendar's category for promotions on the whole store
 
-VIEW = load_events.EVENT_TYPE_NAMES["page_view"]
-CART_ADD = load_events.EVENT_TYPE_NAMES["cart_add"]
-PURCHASE = load_events.EVENT_TYPE_NAMES["purchase"]
+VIEW = schemas.EVENT_TYPE_NAMES["page_view"]
+CART_ADD = schemas.EVENT_TYPE_NAMES["cart_add"]
+PURCHASE = schemas.EVENT_TYPE_NAMES["purchase"]
 MEASURES = ["views", "cart_adds", "purchases", "orders", "revenue_ghs", "pending_revenue_ghs", "discount_ghs"]
 # One account buys like a reseller: 35% of all order value and up to 200 units a line, when
 # the next largest customer is 0.1% (finding 16, ADR-007). Its orders are left out of the measures
@@ -81,8 +80,8 @@ def hourly_orders(order_lines: DataFrame, events: DataFrame, products: DataFrame
         .withColumn("hour", F.date_trunc("hour", F.coalesce("purchase_ts", "order_ts")))
         # Guests have no customer id; they are ordinary shoppers, so a missing id is not the reseller.
         .withColumn("reseller", F.coalesce(F.col("customer_id").isin(RESELLER_CUSTOMER_IDS), F.lit(False)))
-        .withColumn("delivered", F.col("status") == load_order_lines.DELIVERED)
-        .withColumn("pending", F.col("status") == load_order_lines.PENDING)
+        .withColumn("delivered", F.col("status") == schemas.DELIVERED)
+        .withColumn("pending", F.col("status") == schemas.PENDING)
     )
     # retail_*: everyone except the reseller, whose lines are summed on their own below.
     retail_delivered = F.col("delivered") & ~F.col("reseller")
@@ -323,7 +322,7 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
     if month and spark.catalog.tableExists(settings.PROMO_PERFORMANCE_TABLE):
         codes = promotions_touching(promotions, settings.check_month(month))
         if not codes:
-            return {"promotions": 0, "reliable": 0, "unreliable": 0}
+            return {"promotions_rebuilt": 0, "reliable": 0, "unreliable": 0}
         expected = len(codes)
 
     performance = build(
@@ -359,7 +358,9 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
             raise ValueError(f"promo_performance has {total} rows for {promotions.count()} promotions after the merge.")
     reliable = performance.filter(F.col("reliable")).count()
     performance.unpersist()
-    return {"promotions": rows, "reliable": reliable, "unreliable": rows - reliable}
+    # A month run rebuilds only some promotions, so its count gets its own name in the run log.
+    count_name = "promotions" if codes is None else "promotions_rebuilt"
+    return {count_name: rows, "reliable": reliable, "unreliable": rows - reliable}
 
 
 if __name__ == "__main__":

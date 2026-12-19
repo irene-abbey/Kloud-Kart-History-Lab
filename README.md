@@ -13,11 +13,11 @@ Kloud Kart's analyst Adwoa has a Pandas script that answers "did the promotion w
 5. **Memo to Nana:** [`docs/memo_to_nana.md`](docs/memo_to_nana.md). One page, in her language.
 6. **Improvement beyond the brief:** [`docs/improvement.md`](docs/improvement.md).
 
-Operations: [`runbooks/recovery.md`](runbooks/recovery.md) is for whoever is on call: how to start, check, stop and recover a run. It was written before the drills. Three post-mortems are in `postmortems/`: a real full run killed for running out of memory, Drill 2 (a rollback that went too far) and Drill 3 (the same month reprocessed twice).
+Operations: [`runbooks/recovery.md`](runbooks/recovery.md) is for whoever is on call: how to start, check, stop and recover a run. It was written before the drills. Three post-mortems are in `postmortems/`: a real full run killed for running out of memory in the middle of `load_events`, which stands in for Drill 1 (a job killed mid-write); Drill 2 (a rollback that went too far); and Drill 3 (the same month reprocessed twice).
 
 ## Folder layout
 
-- `work/jobs/`: the pipeline. Shared code: `settings.py` (paths, table names, history period, the Spark session), `schemas.py` (every source's schema and the schema contract), `tables.py` (the definitions of the tables jobs append to or partly replace, and how rejected rows are stored). One file per stage, plus `run_pipeline.py` and the operations tools `remove_orphan_files.py`, `table_history.py`, `rollback.py` (used by the runbook) and `compare_promo.py` (checks that a one-month run left `promo_performance` as the full run built it; Drill 3).
+- `work/jobs/`: the pipeline. Shared code: `settings.py` (paths, table names, history period, the Spark session), `schemas.py` (every source's schema, the schema contract, and the order statuses and event names every stage shares), `tables.py` (the definitions of the tables jobs append to or partly replace, and how rejected rows are stored). One file per stage, plus `run_pipeline.py` and the operations tools `remove_orphan_files.py`, `table_history.py`, `rollback.py` (used by the runbook) `compare_promo.py` (checks that a one-month run left `promo_performance` as the full run built it; Drill 3) and `export_run_log.py` (copies run log rows into `docs/evidence/`).
 - `tests/`: unit tests of the checks and rules that decide what is kept (run with `pytest`). `.github/workflows/ci.yml` runs the style checks and the tests on every push.
 - `work/notebooks/`: the exploration notebook behind the data findings.
 - `docs/`: the written deliverables: data findings, decision records (`docs/decisions/`), measurement report, memo and improvement.
@@ -43,9 +43,10 @@ Each stage's result goes to the `run_log` table as it finishes. A failed stage s
 
 Prerequisites: Docker Desktop with WSL2 (Windows) or Docker Engine with Compose v2, about 8 GB of free memory and 12 GB of free disk. To run the style check outside the container you also need Python (version in `.python-version`) and ruff (`pip install -r requirements-dev.txt`). The lab's `docker-compose.yml`, `spark-defaults.conf`, `generate_history.py` and `analyst_promo_report.py` come from the module resources and are kept unchanged.
 
-1. Copy the settings file and fill it in (PowerShell: `copy`; bash: `cp`): `copy .env.example .env`, then set `COHORT` and a `JUPYTER_TOKEN` of your own. `.env` holds the token and is never committed.
+1. Copy the settings file and fill it in (PowerShell: `copy`; bash: `cp`): `copy .env.example .env`, then set `COHORT` and a `JUPYTER_TOKEN` of your own. `.env` holds the token and is never committed. Every result in this repository comes from `COHORT=cohort_1`; another cohort gives different data and different counts.
 2. Start the environment: `docker compose up -d`. Check with `docker compose ps`: `spark` must be running.
 3. Generate the full history (20 to 40 minutes, once): `docker compose exec spark bash -c 'python /home/jovyan/tools/generate_history.py --cohort "$COHORT" --out /home/jovyan/data/history'`. For a small copy to practise on, add `--scale 0.02` and use `--out /home/jovyan/data/dev`.
+4. Check the data before the first run: the generator prints its own summary, and for `cohort_1` the first full run's `reconcile` must report `raw_orders` 5,310,290 and `raw_events` 107,923,388. Any other count means a different cohort or an incomplete generation; regenerate before trusting a result.
 
 ## Running it
 
@@ -71,7 +72,7 @@ Versions: Python and every library are pinned in `.python-version` and `requirem
 
 The pipeline tests itself on every run: the `reconcile` stage checks that every raw row is either in a curated table or rejected with a reason, that keys are unique, that every order line refers to a known product and promotion, and that no promotion line is left with a 0.00 discount. If any check fails, the run stops before the report is built. To test a change quickly, run the whole pipeline on the 2% copy (about 4 minutes, in its own namespace; see Running it), then on `history`.
 
-Unit tests: `pip install -r requirements-dev.txt`, then `pytest` from the repository root. They check the rules that decide what is kept and how runs behave: the latest export of an order line decides even when it fails a check, which corrections are applied, which promotions overlap, that the reseller is kept out of the promotion measures, that a one-month run rebuilds only the promotions it can change and gives the same numbers as a full build, that a second run is refused while one holds the run lock, how `--from-stage` and `--to-stage` choose stages, and that the dev copy cannot write to the history tables. A local Spark session is started for them, so Java must be installed. The same checks run on every push (`.github/workflows/ci.yml`).
+Unit tests: `pip install -r requirements-dev.txt`, then `pytest` from the repository root. They check the rules that decide what is kept and how runs behave: the latest export of an order line decides even when it fails a check, which corrections are applied, how events from both platforms get the same names, prices and guest marking and which are rejected, which promotions overlap, that the reseller is kept out of the promotion measures, that a one-month run rebuilds only the promotions it can change and gives the same numbers as a full build, that a second run is refused while one holds the run lock and a plain kill still releases it, how `--from-stage` and `--to-stage` choose stages, and that the dev copy cannot write to the history tables. A local Spark session is started for them, so Java must be installed. The same checks run on every push (`.github/workflows/ci.yml`).
 
 Code style: install the pinned version with `pip install -r requirements-dev.txt`, then run `ruff check .` and `ruff format --check .` from the repository root (rules in `ruff.toml`).
 
@@ -86,6 +87,8 @@ Code style: install the pinned version with `pip install -r requirements-dev.txt
 ## Tested on
 
 - Final code, commit `543cd18` (19 December 2026); the next commit, `84d4500`, changed documents and moved `compare_promo.py` into `work/jobs` (used by hand for Drill 3, not by the pipeline): full runs `20261219T114127Z`, `20261219T120130Z`, `20261219T122300Z` and `20261219T124507Z`; one-month runs `20261219T130627Z` and `20261219T130935Z`; the timed rebuild `20261219T141547Z` with its checks `20261219T143114Z`, and the timed month rebuild `20261219T143628Z` with its checks `20261219T143841Z`. Every stage succeeded and reconcile passed in each; the counts are the same in every run.
+- The commits after `84d4500` change no result: they renamed variables, moved shared names into `schemas.py` and `settings.py`, added the SIGTERM handling, the rollback confirmation (`--confirm`), the run-log export and tests, and corrected documents. The unit tests and ruff pass on each.
+- The run-log rows of these runs are exported to `docs/evidence/run_log_final.md`.
 - The promotion figures in this README and in `docs/` are from `promo_performance` after run `20261219T143841Z`.
 
 ## Submission check
@@ -115,3 +118,7 @@ All tables are in the Iceberg catalog `lake`, namespace `kloudkart`. Counts are 
 - **`rejected_rows`:** one row per raw row left out of a curated table, with `source`, the `reason` and the original row as JSON, 650,896 rows (220,811 order lines, 430,078 events, 7 corrections).
 - **`applied_corrections`:** one row per correction applied by `apply_corrections` (key: `order_id` + `line_no`), with the discount it set; `reconcile` checks the corrections against this list.
 - **`run_log`:** one row per stage per run (key: `run_id` + `stage`), with its status, counts and, if it failed, a short error.
+
+- **Kept:** the pipeline structure, the checks and the documents, after reading each one and checking every figure against a run.
+- **Fixed:** code that failed on the real environment, diagnosed from my run output: a MERGE that Spark could not plan (twice), a snapshot read that this Iceberg version no longer accepts, a restart hint that pointed to the wrong stage (found in Drill 2), and figures in the documents that disagreed with each other.
+- **Rejected:** a write change that made the run slower and left 1,197 small files (runtime report, tuning step 1), and wording in the findings and memo that claimed more than the data shows.

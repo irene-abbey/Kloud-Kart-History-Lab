@@ -24,18 +24,7 @@ from pyspark.sql.types import DateType, IntegerType
 
 SOURCE = "events"
 
-# Raw event name on either platform -> curated name. The only place names are mapped.
 PESEWAS_PER_CEDI = 100  # the new platform stores prices in pesewas (finding 14)
-
-EVENT_TYPE_NAMES = {
-    "page_view": "view",
-    "view": "view",
-    "cart_add": "add_to_cart",
-    "add_to_cart": "add_to_cart",
-    "search": "search",
-    "purchase": "purchase",
-    "wishlist": "wishlist",
-}
 
 # Each platform's raw columns, its folder columns, and its label in the curated table.
 # Old folders are year=YYYY/month=MM; new folders are ingest_date=YYYY-MM-DD.
@@ -130,7 +119,7 @@ def read_events(spark, base: str, month: str | None = None) -> DataFrame:
 
 def curated_values(rows: DataFrame) -> DataFrame:
     """Add the curated event name, price in cedis and customer id, next to the raw columns."""
-    names = F.create_map(*[F.lit(part) for pair in EVENT_TYPE_NAMES.items() for part in pair])
+    names = F.create_map(*[F.lit(part) for pair in schemas.EVENT_TYPE_NAMES.items() for part in pair])
     return (
         rows.withColumn("curated_type", names[F.col("event_type")])
         .withColumn(
@@ -167,12 +156,12 @@ def count_raw(rows: DataFrame, month: str | None = None) -> int:
     if month:
         return rows.count()
     month_start = F.trunc("event_ts", "month")
-    too_late = (F.col("folder_date") < month_start) | (
+    outside_window = (F.col("folder_date") < month_start) | (
         F.col("folder_date") > F.date_add(F.last_day("event_ts"), settings.MAX_FOLDER_LAG_DAYS)
     )
     raw_counts = rows.agg(
         F.count("*").alias("raw"),
-        F.sum(F.when(F.col("event_ts").isNotNull() & too_late, 1).otherwise(0)).alias("outside_lag"),
+        F.sum(F.when(F.col("event_ts").isNotNull() & outside_window, 1).otherwise(0)).alias("outside_lag"),
     ).first()
     if raw_counts["outside_lag"]:
         raise ValueError(
@@ -269,7 +258,7 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
     repeated_ids.unpersist()
 
     if counts["raw"] != counts["loaded"] + counts["rejected"]:
-        raise ValueError(f"Events don't reconcile: {counts}.")
+        raise ValueError(f"Event counts do not add up: {counts}.")
     return counts
 
 

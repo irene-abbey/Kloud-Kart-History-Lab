@@ -16,7 +16,7 @@ All Spark runs below are on the lab machine, in the Spark container pinned to 4 
 
 The final timings (18 and 19 December) are wall-clock time from `time spark-submit ...`, so Spark's start-up is included. Before each, any notebook kernel was shut down and `pgrep` confirmed no other Spark program was running (see the out-of-memory post-mortem), and other programs on the laptop were closed. A cold run is the first after the laptop or Docker Desktop started; warm runs follow straight after.
 
-Each Spark run is identified by its `run_id` (its start time in UTC), so every figure below can be found again in `run_log`. Each tuning step was measured with a full run on the whole history. Step 1 changed three things in one run, so its effects are separated stage by stage (each change touched a different stage); the counts of every run were checked by the `reconcile` stage, so a faster run that changed a result would have failed.
+Each Spark run is identified by its `run_id` (its start time in UTC), so every figure below can be found again in `run_log`. The `run_log` table lives in the lake, outside the repository, so the rows of the final runs are exported to `docs/evidence/run_log_final.md`. The Pandas timings and the `docker stats` readings were read from the terminal at the time and are not stored. Each tuning step was measured with a full run on the whole history. Step 1 changed three things in one run, so its effects are separated stage by stage (each change touched a different stage); the counts of every run were checked by the `reconcile` stage, so a faster run that changed a result would have failed.
 
 ## Results
 
@@ -109,16 +109,16 @@ Every stage's time was close to its total task time divided by 4: the 4 CPUs wer
 
 - *Read the event folders, not 9,199 file paths.* A few hundred folders list in seconds.
 - *Find repeated ids from the `event_id` column only*, before the quality checks, so Spark reads one column for that step instead of all of them.
-- Result: `load_events` 842 to 845 s in two runs, from 945: **about 100 s saved.** On the 0.2% test copy, the same changes took a one-month run from 40 s to 12 s.
+- Result: `load_events` 842 to 845 s in two runs, from 945: **about 100 s saved.** On the 2% dev copy, the same changes took a one-month `load_events` from 40 s to 12 s.
 
 **Next step, not taken:** keep the read events on disk between the three uses, so the raw files are read once instead of three times. Estimated saving 2 to 3 min. Not taken because memory already peaked at 5.92 of 6 GiB, and it needs disk space this machine may not have; it would need its own measured run before it could be trusted.
 
 ### Summary of the change
 
-- Full rebuild: 22 min 47 s before, 20 min 18 s after (11% faster).
+- Whole run, all seven stages: 22 min 47 s before and 20 min 18 s after, one run each. That is a single-run comparison: with the run-to-run variation in Caveats, it shows the direction of the change and the stage it came from (`load_events`), not an exact saving. The final timings above give the range on the final code.
 - `load_events`: 945 s before, 842 to 845 s after.
 - `reconcile`: 207 s before, 140 s after.
-- One month's loads: 1 min 48 s after (not measured before tuning on the full history; on the 0.2% copy, 40 s before and 12 s after).
+- One month's loads: 1 min 48 s after (not measured before tuning on the full history; on the 2% dev copy, 40 s before and 12 s after).
 
 ## Caveats
 

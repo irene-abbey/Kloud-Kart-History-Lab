@@ -9,7 +9,7 @@ The brief asks for curated tables and for a recovery when a job is stopped part 
 
 ## What I built
 
-1. **Every replacement is now one commit.** `rejected_rows` is now split by source and month, and `tables.replace_rejected()` replaces a source's rows (or one month of them) with a single `overwrite` of exactly that part of the table. Every write in the pipeline is now a single commit: readers see the old version or the new one, never a mix.
+1. **Every replacement is now one commit.** `rejected_rows` is now split by source and month, and `tables.replace_rejected()` replaces a source's rows (or one month of them) with a single `overwrite` of exactly that part of the table. Every write to a table is now a single commit: a reader of that table sees the old version or the new one, never a mix. A stage that writes two tables (for example `order_lines`, then `rejected_rows`) still does so in two commits; a stop between them leaves the counts unbalanced, `reconcile` fails, and rerunning the stage puts both right.
 2. **`work/jobs/remove_orphan_files.py`.** It compares the Parquet files on disk with every file any table version still refers to, and lists the difference with its size. It deletes them only when run with `--delete`. In place of the 24-hour wait, the protection is the pipeline's run lock: `run_pipeline.py` holds a lock file while it runs, and `--delete` refuses while that file exists (`runbooks/recovery.md`, section 6). The first version relied on a rule, check with `pgrep -f spark-submit` that nothing is running; testing it showed that search finds nothing even while a run is going, so the rule could not protect anyone and was replaced by the lock.
 
 ## What it is worth to the people who use the tables

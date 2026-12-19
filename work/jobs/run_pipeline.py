@@ -17,6 +17,7 @@ Usage:
 
 import argparse
 import os
+import signal
 import sys
 import traceback
 from datetime import UTC, datetime
@@ -52,6 +53,15 @@ STAGE_NAMES = [name for name, _, _ in STAGES]
 # A failed reconcile means a table is wrong, not reconcile itself: rerunning reconcile
 # alone would fail again. Each check points to the stage that wrote what it checks.
 RECONCILE_RESTART = "the stage that wrote the data each failed check names (runbooks/recovery.md, section 8)"
+
+
+def stop_on_sigterm(signum, frame) -> None:
+    """Turn a plain kill (SIGTERM) into a normal exit, so the run lock is released on the way out.
+
+    Without this, Python stops at once on SIGTERM and the finally block in run() never runs.
+    Only a kill -9 or a power cut can leave the lock behind (runbooks/recovery.md, section 6).
+    """
+    raise SystemExit(128 + signum)
 
 
 def stage_range(from_stage: str | None, to_stage: str | None) -> tuple[int, int]:
@@ -118,12 +128,13 @@ def run_stages(spark, run_id: str, dataset: str, month: str | None, first: int, 
         f"stages {', '.join(STAGE_NAMES[first : last + 1])}"
     )
 
-    for stage_no, (stage, job, in_month_run) in enumerate(STAGES, start=1):
+    for position, (stage, job, in_month_run) in enumerate(STAGES):
+        stage_no = position + 1  # run_log numbers stages from 1
         now = datetime.now(UTC)
-        if stage_no <= first:
+        if position < first:
             log_stage(spark, run_id, stage_no, stage, dataset, month, "skipped (--from-stage)", now)
             continue
-        if stage_no > last + 1:
+        if position > last:
             log_stage(spark, run_id, stage_no, stage, dataset, month, "skipped (--to-stage)", now)
             continue
         if month and in_month_run == "skip":
@@ -181,6 +192,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     stage_range(args.from_stage, args.to_stage)  # refuse a wrong range before starting Spark
 
+    signal.signal(signal.SIGTERM, stop_on_sigterm)
     spark = settings.get_spark("run_pipeline")
     succeeded = run(spark, args.dataset, args.month, args.from_stage, args.to_stage)
     spark.stop()

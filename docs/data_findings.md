@@ -14,7 +14,7 @@ Every count below comes from the full two-year history generated for cohort `coh
 
 - **Orders:** 25 monthly Parquet exports, `export_date=YYYY-MM-02`, one row per order line. 5,310,290 rows, with order times from 1 October 2024 00:01 to 30 September 2026 23:59.
 - **Old clickstream:** the storefront before the platform switch, one file per month in `year=/month=` folders, up to 12 July 2025. 35,338,244 rows.
-- **New clickstream:** the storefront after the switch, in `ingest_date=` folders with 96 small files a day, from 13 July 2025. 72,585,144 rows.
+- **New clickstream:** the storefront after the switch, in `ingest_date=` folders from 13 July 2025: 96 small files a day until 13 October 2025, then about one a day. 72,585,144 rows.
 - **Products:** one Parquet file, one row per product.
 - **Promotions:** marketing's calendar, CSV, 74 rows: 72 two-hour flash sales (`FS`) and 2 Black Fridays (`BLACKFRI24`, `BLACKFRI25`).
 - **Corrections:** Finance's list, CSV, 1,891 rows.
@@ -65,7 +65,7 @@ Every count below comes from the full two-year history generated for cohort `coh
 
 ### 7. Customer ids changed type and format in July 2025
 
-- **What:** in order exports up to 2 July 2025, `customer_id` is a whole number. From the 2 August 2025 export (July's orders), it is text: `C` followed by 7 digits, for example `C0228277`. All 3,715,518 text ids follow that format.
+- **What:** in order exports up to 2 July 2025, `customer_id` is a whole number. From the 2 August 2025 export (July's orders), it is text: `C` followed by 7 digits (for example `C0123456`, a made-up id). All 3,715,518 text ids follow that format.
 - **How found:** reading `customer_id` from all exports together failed. Reading each export alone showed the type change, and a pattern check showed the format. (Notebook: *which exports store customer_id as a whole number and which as text* and the two cells after it.)
 - **Effect if uncaught:** the orders can't be read together at all. If read separately and combined as text, the same customer appears as two people before and after July, so repeat customers and distinct-customer counts are wrong.
 - **Fix:** remove the `C` and convert to a whole number. Confirmed: after this, the customer on all 1,943,332 matching orders equals the customer on the purchase event.
@@ -107,7 +107,7 @@ Every count below comes from the full two-year history generated for cohort `coh
 
 ### 13. The new platform writes thousands of small files
 
-- **What:** about 96 files a day. The whole history is 9,255 Parquet files in 2.16 GB, an average of about 230 KB per file.
+- **What:** from 13 July to 13 October 2025 the new platform wrote 96 small files a day; after that, about one a day. The whole history is 9,255 Parquet files in 2.16 GB (the generator's count), an average of about 230 KB per file; 9,199 of them are clickstream files, the count `load_events` lists.
 - **How found:** listing and counting the files, and the generator's own summary. (Folder exploration in the terminal.)
 - **Effect if uncaught:** no effect on the numbers, but reading many small files is slow. This matters for the runtime targets.
 - **Fix:** write the curated tables as fewer, larger files, and compact them in the maintenance job.

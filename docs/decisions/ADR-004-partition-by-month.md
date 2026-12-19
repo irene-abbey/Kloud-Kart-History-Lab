@@ -28,7 +28,7 @@
 
 ## Consequences
 
-- One month is rebuilt alone, and readers see the old month or the new one, never a mix.
+- One month is rebuilt alone. Each table's write is one commit, so a reader of that table sees its old month or its new one, never a mix. A stage writes two tables (the curated table and `rejected_rows`) in two commits; a stop between them makes `reconcile` fail until the stage is rerun.
 - Costs: a two-hour promotion query still reads a whole month of events (about 4.5 million rows) rather than one day. `MAX_FOLDER_LAG_DAYS` is a setting someone has to understand; if the source starts delivering events later than 7 days, the full load stops until it is raised.
 - **If this is wrong** (most queries turn out to be by day or by category), queries read more than they need. Iceberg can change the partitioning of new data without rewriting old data (partition evolution), so the fix does not need a full rebuild.
 

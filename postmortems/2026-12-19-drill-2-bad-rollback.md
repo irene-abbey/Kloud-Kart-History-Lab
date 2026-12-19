@@ -31,4 +31,5 @@
 ## Changes
 
 - **`run_pipeline.py`:** after a failed reconcile, the hint now says to rerun from the stage that wrote the data each failed check names, and points to runbook section 8. Owner: Irene Djagbley Abbey. Date: 19 December 2026.
+- **`rollback.py`:** now accepts only the curated tables' names, prints the snapshot the table is on and the one it would return to, and changes nothing unless the table name is repeated after `--confirm`. Owner: Irene Djagbley Abbey. Date: 19 December 2026.
 - **Runbook section 8:** every reconcile check is listed with the stage to restart from (for this drill's two checks: `apply_corrections`). Owner: Irene Djagbley Abbey. Date: 19 December 2026.

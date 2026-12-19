@@ -14,8 +14,10 @@ def test_a_wrong_or_outside_month_is_refused(month):
         settings.check_month(month)
 
 
-def test_the_dev_copy_cannot_write_to_the_history_tables():
-    assert settings.NAMESPACE == settings.HISTORY_NAMESPACE
+def test_the_dev_copy_cannot_write_to_the_history_tables(monkeypatch):
+    # The check reads settings.NAMESPACE, so the test pins it to the history namespace
+    # rather than depending on whether KK_NAMESPACE is set in the shell running the tests.
+    monkeypatch.setattr(settings, "NAMESPACE", settings.HISTORY_NAMESPACE)
     with pytest.raises(ValueError, match="KK_NAMESPACE"):
         settings.source_path("dev")
     assert settings.source_path("history").endswith("/history")

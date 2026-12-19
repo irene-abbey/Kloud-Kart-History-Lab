@@ -30,7 +30,7 @@ On the dev copy, every order line has a matching purchase event and every purcha
 
 - Promotion results include purchases made inside the window, whenever the order system caught up.
 - Costs: one more join between 5 million order lines and the purchase events, which adds time to the report stage; and the report now depends on the clickstream being complete. If purchase events were lost for a period, those orders would fall back to order time and be placed up to an hour late without any warning.
-- **If this is wrong** (for example, Finance defines a sale by when the order was recorded), promotion revenue would not match Finance's figures for the same window. The change is one line in `hourly_orders()`, and the table is rebuilt in under a minute, so the cost of reversing it is small.
+- **If this is wrong** (for example, Finance defines a sale by when the order was recorded), promotion revenue would not match Finance's figures for the same window. The change is one line in `hourly_orders()`, and the table is rebuilt in about 2 minutes (97 to 150 s measured), so the cost of reversing it is small.
 
 ## What this survives
 

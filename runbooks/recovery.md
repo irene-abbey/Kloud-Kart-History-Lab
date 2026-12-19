@@ -63,7 +63,7 @@ The prompt must end in `~/work/jobs$`. Then one of:
 How long a healthy run takes, measured on 18 and 19 December 2026 (every run is in `docs/runtime_report.md`):
 
 - **Whole history, all stages:** 20 to 22 minutes on a quiet laptop; one run on a busy afternoon took 30 minutes. Per stage: `load_reference` 10 s, `load_order_lines` 1 min 20 s to 2 min, `apply_corrections` 25 s, `load_events` 13 to 14 min, `reconcile` 2 min 30 s to 3 min 30 s, `build_promo_performance` 1 min 40 s to 2 min, `maintain_tables` 15 s.
-- **One month (`--month`):** `load_order_lines` about 35 s and `load_events` about 1 min 15 s. `reconcile` checks that month's event ids (every other check still covers whole tables), the report rebuilds only the promotions whose hours or baseline hours touch the month, and `maintain_tables` is skipped (logged as `skipped (month run)`); the next full run does it. Measured time for the whole month run: 2 min 53 s and 3 min 7 s (19 December).
+- **One month (`--month`):** `load_order_lines` 33 to 38 s and `load_events` 51 to 55 s. `reconcile` checks that month's event ids (every other check still covers whole tables), the report rebuilds only the promotions whose hours or baseline hours touch the month, and `maintain_tables` is skipped (logged as `skipped (month run)`); the next full run does it. Measured time for the whole month run: 2 min 53 s and 3 min 7 s (19 December).
 - **Dev copy, all stages:** about 4 minutes.
 
 ## 4. Check that it worked
@@ -86,9 +86,9 @@ EOF
 spark-submit /tmp/check_log.py
 ```
 
-The `reconcile` row's counts must show every `repeated_`, `unknown_` and `zero_discount` count as 0, and `order_lines_plus_rejected` equal to `raw_orders`, `events_plus_rejected` equal to `raw_events`.
+The `reconcile` row's counts must show every `repeated_`, `unknown_` and `zero_discount` count as 0, `applied_corrections_not_in_order_lines` as 0, `order_lines_plus_rejected` equal to `raw_orders`, `events_plus_rejected` equal to `raw_events`, and `corrections_applied_plus_rejected` equal to `raw_corrections`.
 
-On the full history, a correct run gives: order lines 5,089,479 loaded and 220,811 rejected; events 107,493,310 loaded and 430,078 rejected; corrections 1,884 applied and 7 rejected; 74 promotions. If the raw exports have not changed, any other number means something is wrong: do not let anyone use the tables, and go to section 7.
+On the full history generated for `COHORT=cohort_1`, a correct run gives: order lines 5,089,479 loaded and 220,811 rejected; events 107,493,310 loaded and 430,078 rejected; corrections 1,884 applied and 7 rejected; 74 promotions. If the raw exports have not changed, any other number means something is wrong: do not let anyone use the tables, and go to section 7.
 
 ## 5. Healthy, stuck or dead
 
@@ -100,16 +100,16 @@ On the full history, a correct run gives: order lines 5,089,479 loaded and 220,8
 ## 6. Stop a run safely
 
 - In the terminal running it, press **Ctrl+C once** and wait for the prompt.
-- If it does not stop within a minute, from PowerShell: `docker compose exec spark pkill -f run_pipeline.py`
+- If it does not stop within a minute, from PowerShell: `docker compose exec spark pkill -f run_pipeline.py` (a plain kill: the runner turns it into a normal exit and removes its lock)
 - Then check nothing is still running: `docker compose exec spark pgrep -af run_pipeline.py` prints nothing. (Search for `run_pipeline.py`, not `spark-submit`: once started, the Java process no longer has `spark-submit` in its name, so that search finds nothing even while a run is going.)
 
-**The run lock.** While a run is going, it holds `/home/jovyan/lake/pipeline.lock`, which says which run it is. A second run refuses to start, and `rollback.py` and `remove_orphan_files.py --delete` refuse to change anything, with the message `A pipeline run holds the lake`. A run that ends, fails or is stopped with Ctrl+C removes the lock itself. A run killed outright (`pkill -9`, the machine switched off) cannot, so the lock stays behind. Then, and only after the check above shows nothing running, remove it:
+**The run lock.** While a run is going, it holds `/home/jovyan/lake/pipeline.lock`, which says which run it is. A second run refuses to start, and `rollback.py` and `remove_orphan_files.py --delete` refuse to change anything, with the message `A pipeline run holds the lake`. A run that ends, fails, is stopped with Ctrl+C or with a plain `pkill` removes the lock itself. A run killed outright (`pkill -9`, the machine switched off) cannot, so the lock stays behind. Then, and only after the check above shows nothing running, remove it:
 
 ```
 docker compose exec spark rm /home/jovyan/lake/pipeline.lock
 ```
 
-Stopping mid-write is safe for the curated tables. Each table changes in one commit: until the commit, readers see the previous version; after it, the new one. A stop part way through a write leaves the table exactly as it was before that write, plus some unused files on disk (section 7, step 5).
+Stopping mid-write is safe for the curated tables. Each table changes in one commit: until the commit, readers see the previous version; after it, the new one. A stop part way through a write leaves that table exactly as it was before the write, plus some unused files on disk (section 7, step 5). A stage that writes two tables (a curated table, then `rejected_rows`) does so in two commits, and some stages check their counts after writing; a stop or a failed check between them leaves the counts unbalanced, so `reconcile` fails until the stage is rerun. Restart from that stage (section 7).
 
 **Never** run `docker compose down -v`. It deletes the raw exports and every curated table. `docker compose down` without `-v` is safe.
 
@@ -140,7 +140,7 @@ spark-submit remove_orphan_files.py --table events --delete
 - **`Missing file` / `No Parquet files found under`**: the export is missing or the `--dataset` is wrong. Check the path in the message.
 - **`<n> events arrived in a folder outside their month's reading window`** (`load_events`): some events were delivered more than `MAX_FOLDER_LAG_DAYS` days late. Raise that number in `settings.py` above the lateness reported, then restart from `load_events`.
 - **`No ... passed the checks ... Stopped before writing`**: every row was rejected, so nothing was written. Look at `rejected_rows` for that source to see the reason; usually the wrong month or dataset.
-- **`... don't reconcile`** (a load stage): the counts don't add up. Restart from that stage; if it fails again, stop and tell the owner.
+- **`... counts do not add up`** (a load stage): raw rows do not equal loaded plus rejected. Restart from that stage; if it fails again, stop and tell the owner.
 - **`Reconciliation failed: ...`** (`reconcile`): a table is wrong, so rerunning `reconcile` alone fails again. Do not build the report. Restart from the earliest stage that wrote what a failed check covers, then let the run continue:
   - `order_lines_plus_rejected`, `repeated_order_line_keys`, `order_lines_unknown_product`, `order_lines_unknown_promo_code`: from `load_order_lines` (the corrections are reapplied after it).
   - `corrections_applied_plus_rejected`, `applied_corrections_not_in_order_lines`, `promo_lines_zero_discount`: from `apply_corrections`. This is what a rollback of `order_lines` past the corrections looks like (`postmortems/2026-12-19-drill-2-bad-rollback.md`).
@@ -162,10 +162,11 @@ Every change to a curated table is kept as a snapshot for 30 days (at least the 
 
 1. List the table's snapshots with `table_history.py` (section 7, step 3) and choose the `snapshot_id` from just before the bad change.
 2. Check what it holds before using it, for example: `SELECT COUNT(*) FROM lake.kloudkart.order_lines VERSION AS OF <snapshot_id>`.
-3. Roll back:
+3. Roll back. Run it first without `--confirm`: it prints the snapshot the table is on now and the one it would return to, and changes nothing. Then run it again with the table name repeated after `--confirm`:
 
 ```
 spark-submit rollback.py order_lines <snapshot_id>
+spark-submit rollback.py order_lines <snapshot_id> --confirm order_lines
 ```
 
 4. Restart the pipeline from the stage after the one that wrote that table, so everything built on it is rebuilt, and check as in section 4.

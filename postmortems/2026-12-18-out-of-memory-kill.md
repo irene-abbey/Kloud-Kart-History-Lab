@@ -1,7 +1,7 @@
 # Post-mortem: a full history run killed for running out of memory
 
 **Date of incident:** 18 December 2026
-**Kind:** real incident (not a planned drill), recovered with the runbook
+**Kind:** real incident, recovered with the runbook. It stands in for Drill 1 (a job killed in the middle of a write): a run died inside `load_events`, and the recovery followed runbook sections 6 and 7.
 **Author:** Irene Djagbley Abbey
 **Blameless:** this describes what the system and the runbook allowed, not who made a mistake.
 
@@ -32,7 +32,7 @@ Every run that day had printed a warning that pointed at this: `Service 'SparkUI
 
 - **Iceberg's all-or-nothing commits.** The half-done `load_events` write never became part of `events`, and it left no files behind. The stages that had finished (`order_lines`, `applied_corrections`) held complete, correct versions.
 - **The runbook.** Sections 6 and 7 gave the checks in order: is anything running, what does the table history say, are there orphan files. Each check had a clear expected answer.
-- **The run lock released itself.** Linux killed the Java side, but the Python script lived long enough for its `finally` block to remove the lock, so no stale lock blocked the recovery. The lock stays behind only when the Python script itself is killed (a power cut, or `pkill -9` on `run_pipeline.py`).
+- **The run lock released itself.** Linux killed the Java side, but the Python script lived long enough for its `finally` block to remove the lock, so no stale lock blocked the recovery. The lock stays behind only when the Python script itself is killed outright. A review afterwards found that a plain `pkill` (SIGTERM) also stopped Python without running `finally`; the runner now turns SIGTERM into a normal exit, so only `pkill -9` or a power cut can leave the lock.
 - **Each stage stands alone.** The recovery could have restarted with `--from-stage load_events`; a full run was used because it also served as a timed run.
 
 ## What did not work
@@ -44,4 +44,5 @@ Every run that day had printed a warning that pointed at this: `Service 'SparkUI
 
 - **Runbook: a check before every full run.** Shut down any notebook kernel (Kernel, then Shut Down Kernel), then confirm with `docker compose exec spark pgrep -af "ipykernel|SparkSubmit"` that nothing is listed. Owner: Irene Djagbley Abbey. Date: 19 December 2026.
 - **README, Running it:** the same check, one line, before the full-run command. Owner: Irene Djagbley Abbey. Date: 19 December 2026.
+- **`run_pipeline.py` releases the lock on a plain kill (SIGTERM)** as well as on Ctrl+C, with a test; the runbook says so. Owner: Irene Djagbley Abbey. Date: 19 December 2026.
 - **Considered, not done:** making `run_pipeline.py` refuse to start while another Spark program runs in the container. Rejected for now: the check above is one command, and a refusal built on process names would be easy to break. Revisit if it happens again.

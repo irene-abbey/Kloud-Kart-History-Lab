@@ -132,7 +132,7 @@ def run(spark, dataset: str) -> dict:
     if now_correct != applied_count:
         raise ValueError(f"Only {now_correct} of {applied_count} corrections show in order_lines after the MERGE.")
     if counts["raw"] != counts["applied"] + counts["rejected"]:
-        raise ValueError(f"Corrections don't reconcile: {counts}.")
+        raise ValueError(f"Correction counts do not add up: {counts}.")
     return counts
 
 

@@ -17,7 +17,6 @@ copy (data_findings.md, finding 3), so both copies are in the same month.
 
 import argparse
 
-import load_events
 import pyarrow.parquet as pq
 import schemas
 import settings
@@ -68,10 +67,13 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
     must_equal("events_plus_rejected", events.count() + rejected_rows(spark, "events"), raw_events)
 
     # 2. Corrections: every one is either visible in order_lines or rejected.
+    corrections_path = f"{base}/corrections/finance_corrections.csv"
+    schemas.check_csv_header(corrections_path, schemas.CORRECTION_COLUMNS)  # columns bound by name, not position
     corrections = (
         spark.read.option("header", True)
+        .option("mode", "FAILFAST")
         .schema(schemas.spark_schema(schemas.CORRECTION_COLUMNS))
-        .csv(f"{base}/corrections/finance_corrections.csv")
+        .csv(corrections_path)
     )
     # The applied list comes from apply_corrections itself, so a rejected correction
     # whose value happens to match a line is not counted as applied.
@@ -121,7 +123,7 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
     # without an order line, or an order without a purchase event, is worth knowing but not
     # wrong by itself.
     if not month:
-        purchase = load_events.EVENT_TYPE_NAMES["purchase"]
+        purchase = schemas.EVENT_TYPE_NAMES["purchase"]
         purchases = events.filter(F.col("event_type") == purchase).select("order_id").distinct()
         order_ids = orders.select("order_id").distinct()
         counts["purchases_without_order"] = purchases.join(order_ids, "order_id", "left_anti").count()

@@ -5,8 +5,8 @@ Fixes from data_findings.md:
   later; both become the same whole number.
 - finding 1: November 2025 was exported twice; only the latest export of each
   order line is kept, and the older copy is recorded as rejected.
-Run on its own, this stage puts back the exported discounts, so apply_corrections
-must run after it; run_pipeline.py does both in order.
+Run on its own, this stage puts back the exported discounts, without Finance's
+corrections; run it through run_pipeline.py, which runs the stages in order.
 Rows that fail a check are kept out of the table and stored in rejected_rows
 with the reason, so every raw row is accounted for.
 """
@@ -20,10 +20,6 @@ from pyspark.sql import DataFrame, Window
 from pyspark.sql import functions as F
 
 SOURCE = "orders"
-# The order statuses, defined once: build_promo_performance.py imports DELIVERED and PENDING.
-DELIVERED = "delivered"
-PENDING = "pending"
-KNOWN_STATUSES = [DELIVERED, PENDING, "cancelled", "returned"]
 KNOWN_CHANNELS = ["web", "app", "whatsapp"]
 TEXT_CUSTOMER_ID = r"^C[0-9]{7}$"
 
@@ -100,7 +96,7 @@ def reject_reason():
             "price or discount missing or negative",
         )
         .when(F.col("order_ts").isNull() | ~in_history, "order time missing or outside the history period")
-        .when(F.col("status").isNull() | ~F.col("status").isin(KNOWN_STATUSES), "unknown status")
+        .when(F.col("status").isNull() | ~F.col("status").isin(schemas.KNOWN_STATUSES), "unknown status")
         .when(F.col("channel").isNull() | ~F.col("channel").isin(KNOWN_CHANNELS), "unknown channel")
     )
 
@@ -162,7 +158,7 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
     rejected.unpersist()
 
     if counts["raw"] != counts["loaded"] + counts["rejected"]:
-        raise ValueError(f"Order lines don't reconcile: {counts}.")
+        raise ValueError(f"Order line counts do not add up: {counts}.")
     return counts
 
 
@@ -175,6 +171,6 @@ if __name__ == "__main__":
     spark = settings.get_spark("load_order_lines")
     print("load_order_lines finished:", run(spark, args.dataset, args.month))
     # Reloading order lines puts back the discounts as exported, which undoes Finance's
-    # corrections on those lines until apply_corrections runs again.
-    print("Order lines now hold the exported discounts. Run apply_corrections.py next, or use run_pipeline.py.")
+    # corrections on those lines until they are applied again.
+    print("Order lines now hold the exported discounts, without Finance's corrections. Use run_pipeline.py.")
     spark.stop()

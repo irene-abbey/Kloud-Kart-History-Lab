@@ -25,6 +25,22 @@ from pyspark.sql.types import (
 
 MONEY = DecimalType(12, 2)
 
+# Vocabularies used by more than one stage, defined once here.
+# Order statuses (findings 1 and 6). Revenue counts DELIVERED; PENDING is shown apart (ADR-002).
+DELIVERED = "delivered"
+PENDING = "pending"
+KNOWN_STATUSES = [DELIVERED, PENDING, "cancelled", "returned"]
+# Raw event name on either platform -> curated name (finding 2). The only place names are mapped.
+EVENT_TYPE_NAMES = {
+    "page_view": "view",
+    "view": "view",
+    "cart_add": "add_to_cart",
+    "add_to_cart": "add_to_cart",
+    "search": "search",
+    "purchase": "purchase",
+    "wishlist": "wishlist",
+}
+
 
 # Parquet sources. Each column is (name, Spark type to read it as, type stored in
 # the Parquet file). Keeping both types in one list means the read schema and

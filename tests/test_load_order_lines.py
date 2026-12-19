@@ -1,6 +1,7 @@
 """The latest export of an order line decides, even when it fails a check (finding 1)."""
 
 from datetime import UTC, date, datetime
+from decimal import Decimal
 
 import load_order_lines
 from pyspark.sql import functions as F
@@ -20,8 +21,8 @@ def make_rows(spark, rows):
             "customer_id": 1,
             "product_id": 7,
             "quantity": 1,
-            "unit_price_ghs": 10.0,
-            "discount_ghs": 0.0,
+            "unit_price_ghs": Decimal("10.00"),
+            "discount_ghs": Decimal("0.00"),
             "promo_code": None,
             "order_ts": at(2025, 11, 3, 10),
             "channel": "web",
@@ -36,8 +37,8 @@ def make_rows(spark, rows):
         for order_id, line_no, exported_at, reason in rows
     ]
     schema = (
-        "order_id string, line_no int, customer_id long, product_id int, quantity int, unit_price_ghs double, "
-        "discount_ghs double, promo_code string, order_ts timestamp, channel string, city string, status string, "
+        "order_id string, line_no int, customer_id long, product_id int, quantity int, unit_price_ghs decimal(12,2), "
+        "discount_ghs decimal(12,2), promo_code string, order_ts timestamp, channel string, city string, status string, "
         "exported_at timestamp, export_date date, record_month string, record string, reason string"
     )
     return spark.createDataFrame(data, schema)
