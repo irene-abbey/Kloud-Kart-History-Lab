@@ -152,3 +152,13 @@ Seconds are each stage's own time; a run's wall-clock time adds Spark's start-up
 - 5. reconcile: succeeded, 9 s, {'applied_corrections_not_in_order_lines': 0, 'corrections_applied_plus_rejected': 35, 'events_plus_rejected': 2165073, 'order_lines_plus_rejected': 106023, 'order_lines_unknown_product': 0, 'order_lines_unknown_promo_code': 0, 'orders_without_purchase': 0, 'promo_lines_zero_discount': 0, 'purchases_without_order': 0, 'raw_corrections': 35, 'raw_events': 2165073, 'raw_orders': 106023, 'repeated_event_ids': 0, 'repeated_order_line_keys': 0}
 - 6. build_promo_performance: succeeded, 20 s, {'promotions': 74, 'reliable': 2, 'unreliable': 72}
 - 7. maintain_tables: succeeded, 16 s, {'files_after': 58, 'files_before': 138, 'snapshots_expired': 0}
+
+## 20261219T213541Z: dataset dev, all months
+
+- 1. load_reference: succeeded, 6 s, {'products': 1200, 'promotions': 74}
+- 2. load_order_lines: succeeded, 23 s, {'loaded': 101727, 'raw': 106023, 'rejected': 4296}
+- 3. apply_corrections: succeeded, 8 s, {'applied': 28, 'raw': 35, 'rejected': 7}
+- 4. load_events: succeeded, 88 s, {'loaded': 2156785, 'raw': 2165073, 'rejected': 8288}
+- 5. reconcile: succeeded, 9 s, {'applied_corrections_not_in_order_lines': 0, 'corrections_applied_plus_rejected': 35, 'events_plus_rejected': 2165073, 'order_lines_plus_rejected': 106023, 'order_lines_unknown_product': 0, 'order_lines_unknown_promo_code': 0, 'orders_without_purchase': 0, 'promo_lines_zero_discount': 0, 'purchases_without_order': 0, 'raw_corrections': 35, 'raw_events': 2165073, 'raw_orders': 106023, 'repeated_event_ids': 0, 'repeated_order_line_keys': 0}
+- 6. build_promo_performance: succeeded, 21 s, {'promotions': 74, 'reliable': 2, 'unreliable': 72}
+- 7. maintain_tables: succeeded, 17 s, {'files_after': 58, 'files_before': 138, 'snapshots_expired': 0}
