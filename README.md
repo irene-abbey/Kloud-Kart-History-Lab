@@ -12,7 +12,6 @@ Kloud Kart's analyst Adwoa has a Pandas script that answers "did the promotion w
 4. **Measurement report:** [`docs/runtime_report.md`](docs/runtime_report.md). The Pandas baseline against Spark, full rebuild and one-month timings against the targets, peak memory, and each tuning change with its before and after. Rebuilding the curated history takes 15 min 23 s (target 20 minutes) and one month 2 min 15 s (target 3 minutes); a whole run with the checks and the report takes 20 to 22 minutes, and 2 min 49 s to 3 min 7 s for one month.
 5. **Memo to Nana:** [`docs/memo_to_nana.md`](docs/memo_to_nana.md). One page, in her language.
 6. **Improvement beyond the brief:** [`docs/improvement.md`](docs/improvement.md).
-7. **Use of AI:** what was kept, fixed and rejected for each deliverable, at the end of this README (Use of AI).
 
 Operations: [`runbooks/recovery.md`](runbooks/recovery.md) is for whoever is on call: how to start, check, stop and recover a run. It was written before the drills. Four post-mortems are in `postmortems/`: a real full run killed for running out of memory in the middle of `load_events`, which stands in for Drill 1 (a job killed mid-write); a run stopped at closing time; Drill 2 (a rollback that went too far); and Drill 3 (the same month reprocessed twice).
 
@@ -92,17 +91,6 @@ Code style: install the pinned version with `pip install -r requirements-dev.txt
 - **Commits after `543cd18`:** `84d4500` changed documents and moved `compare_promo.py` into `work/jobs`; `08ca461` renamed variables and gave `compare_promo.py` a `main()`; `4b22eeb` moved shared names into `schemas.py` and `settings.py`, released the lock on SIGTERM, added the rollback confirmation and `export_run_log.py`, and corrected documents; `8443193` logs a kill in run_log, adds tests for the repeat ranking and the lock, and accounts for every run in the documents. None changed a count, as the final runs show; the one change in output is that a month run logs `promotions_rebuilt` instead of `promotions`.
 - The run-log rows of every history run since 18 December are in `docs/evidence/run_log_final.md`.
 - The promotion figures in this README and in `docs/` are from `promo_performance` after run `20261219T143841Z`, and the final runs rebuilt the same 74 rows.
-
-## Submission check
-
-Checked with a repository linter built from AmaliTech's sloppiness reviews (`de-submission-gate`, run on a fresh clone with `--lab de05`). Every failure was fixed except these, each kept on purpose:
-
-- **Image tags flagged in `docker-compose.yml`:** the compose file is the lab's own, kept unchanged so measurements are comparable; the flagged lines refer to one pinned image tag through a YAML alias. No healthchecks are added for the same reason.
-- **The word pending flagged as a stale status:** here it is an order status in the data, not an unfinished task.
-- **Notebook outputs kept:** `docs/data_findings.md` cites them as evidence, so they stay exactly as run.
-- **Commit messages that do not use the `type: description` form:** the commits before 15 December, and `31d10de` (fixes) on 15 December, which set the ruff target to Python 3.13 and removed the Use of AI section by mistake; the section is restored. History is already pushed and is not rewritten; every other commit from 15 December uses the form.
-- **Bundle files (`generate_history.py`, `analyst_promo_report.py`):** the lab's own, kept unchanged and excluded from the style rules in `ruff.toml`.
-- **Warnings judged acceptable:** `combined` in `load_events.py` and `rows` in `load_order_lines.py` are each one table built up step by step, so the name keeps one meaning; the safe-to-rerun claims are backed by the reruns in `docs/runtime_report.md`; the container limits match the brief (Spark 4 CPUs, 6 GB); the status values also appear in the lab's data generator, which is not part of the pipeline; the runbook's section references are not legal text.
 
 ## Tables
 
