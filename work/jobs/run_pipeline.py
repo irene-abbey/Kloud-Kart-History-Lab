@@ -121,7 +121,7 @@ def run(
         settings.release_run_lock()
 
 
-def record_stop_without_spark(run_id: str, stage: str, dataset: str, month: str | None, how: str, when) -> None:
+def record_stop_without_spark(run_id: str, stage: str, dataset: str, month: str | None, how: str, when: datetime) -> None:
     """Add one line for a stop that run_log could not take, because Spark had already stopped."""
     line = f"{when:%Y-%m-%d %H:%M:%S} UTC run {run_id} ({dataset}, {month or 'all months'}): stopped ({how}) in {stage}"
     with open(settings.STOPPED_RUNS_FILE, "a", encoding="utf-8") as handle:
@@ -161,7 +161,10 @@ def run_stages(spark, run_id: str, dataset: str, month: str | None, first: int, 
             try:
                 log_stage(spark, run_id, stage_no, stage, dataset, month, f"stopped ({how})", now, stopped_at)
             except Exception:  # noqa: BLE001 - Spark may already be gone; stopping matters more than the row
-                record_stop_without_spark(run_id, stage, dataset, month, how, stopped_at)
+                try:
+                    record_stop_without_spark(run_id, stage, dataset, month, how, stopped_at)
+                except Exception:  # noqa: BLE001 - the stopped log is best-effort; do not replace Ctrl+C
+                    print("Could not write the stopped run to either run_log or stopped_runs.log.")
             print(f"Stopped during {stage}. Restart with --from-stage {stage} (runbooks/recovery.md, section 7).")
             raise
         except Exception as error:  # noqa: BLE001 - any failure must stop the run and be logged, whatever its type

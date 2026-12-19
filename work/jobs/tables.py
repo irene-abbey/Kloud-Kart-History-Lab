@@ -112,10 +112,13 @@ def rejected_rows(*parts: DataFrame, reason_column: str = "reason") -> DataFrame
     columns are dropped. Used by every load stage, so the rejected-row columns are
     defined here only.
     """
-    shaped = [
-        part.select(*[F.col(reason_column if name == "reason" else name).alias(name) for name in REJECTED_COLUMNS])
-        for part in parts
-    ]
+    shaped = []
+    for part in parts:
+        selected = [
+            F.col(reason_column if name == "reason" else name).alias(name)
+            for name in REJECTED_COLUMNS
+        ]
+        shaped.append(part.select(*selected))
     combined = shaped[0]
     for part in shaped[1:]:
         combined = combined.unionByName(part)
