@@ -37,6 +37,14 @@ docker compose ps
 
 The `spark` service must say running. If not: `docker compose up -d`, and wait until it does.
 
+Before a whole-history run, make sure no other Spark program is holding memory in the container. A notebook's Spark session left open once pushed a full run over the 6 GB limit and it was killed (`postmortems/2026-12-18-out-of-memory-kill.md`). Shut down any notebook kernel in JupyterLab (Kernel, then Shut Down Kernel), then:
+
+```
+docker compose exec spark pgrep -af "ipykernel|SparkSubmit"
+```
+
+It must list nothing. Killing the kernel's process is not enough: Jupyter starts a new one.
+
 Open a shell in the container and go to the jobs folder:
 
 ```
@@ -49,12 +57,13 @@ The prompt must end in `~/work/jobs$`. Then one of:
 - **Whole history, all months:** `spark-submit run_pipeline.py --dataset history`
 - **One month only** (for example after a month is exported again): `spark-submit run_pipeline.py --dataset history --month 2025-11`
 - **Restart from a failed stage:** `spark-submit run_pipeline.py --dataset history --from-stage load_events`
+- **Rebuild the curated tables only, without the checks and the report:** `spark-submit run_pipeline.py --dataset history --to-stage load_events`, then `--from-stage reconcile` to check them and build the report. Used to time the rebuild on its own; a normal run does both.
 - **Practice on the small copy:** `KK_NAMESPACE=lake.kloudkart_dev spark-submit run_pipeline.py --dataset dev`. The dev copy writes to its own tables in `lake.kloudkart_dev`, so a practice run never touches the history tables Adwoa queries. The pipeline refuses to run `dev` without that setting, and `history` with it.
 
-How long a healthy run takes, measured on 14 and 15 December 2026 (every run and the tuning are in `docs/runtime_report.md`):
+How long a healthy run takes, measured on 18 and 19 December 2026 (every run is in `docs/runtime_report.md`):
 
-- **Whole history, all stages:** about 20 minutes. Per stage: `load_reference` 10 s, `load_order_lines` 1 to 2 min, `apply_corrections` 25 s, `load_events` 14 min, `reconcile` 2 to 4 min, `build_promo_performance` 1 min 30 s to 2 min, `maintain_tables` 15 s.
-- **One month (`--month`):** `load_order_lines` about 35 s and `load_events` about 1 min 15 s. `reconcile` checks that month's event ids (every other check still covers whole tables), the report rebuilds only the promotions whose hours or baseline hours touch the month, and `maintain_tables` is skipped (logged as `skipped (month run)`); the next full run does it. Measured time: TO BE MEASURED.
+- **Whole history, all stages:** 20 to 22 minutes on a quiet laptop; one run on a busy afternoon took 30 minutes. Per stage: `load_reference` 10 s, `load_order_lines` 1 min 20 s to 2 min, `apply_corrections` 25 s, `load_events` 13 to 14 min, `reconcile` 2 min 30 s to 3 min 30 s, `build_promo_performance` 1 min 40 s to 2 min, `maintain_tables` 15 s.
+- **One month (`--month`):** `load_order_lines` about 35 s and `load_events` about 1 min 15 s. `reconcile` checks that month's event ids (every other check still covers whole tables), the report rebuilds only the promotions whose hours or baseline hours touch the month, and `maintain_tables` is skipped (logged as `skipped (month run)`); the next full run does it. Measured time for the whole month run: 2 min 53 s and 3 min 7 s (19 December).
 - **Dev copy, all stages:** about 4 minutes.
 
 ## 4. Check that it worked
@@ -131,7 +140,12 @@ spark-submit remove_orphan_files.py --table events --delete
 - **`Missing file` / `No Parquet files found under`**: the export is missing or the `--dataset` is wrong. Check the path in the message.
 - **`<n> events arrived in a folder outside their month's reading window`** (`load_events`): some events were delivered more than `MAX_FOLDER_LAG_DAYS` days late. Raise that number in `settings.py` above the lateness reported, then restart from `load_events`.
 - **`No ... passed the checks ... Stopped before writing`**: every row was rejected, so nothing was written. Look at `rejected_rows` for that source to see the reason; usually the wrong month or dataset.
-- **`... don't reconcile`** (a load stage) or **`Reconciliation failed: ...`** (`reconcile`): the counts don't add up. The message names each check that failed. Do not build the report. Restart from the earliest load stage named; if it fails again, stop and tell the owner.
+- **`... don't reconcile`** (a load stage): the counts don't add up. Restart from that stage; if it fails again, stop and tell the owner.
+- **`Reconciliation failed: ...`** (`reconcile`): a table is wrong, so rerunning `reconcile` alone fails again. Do not build the report. Restart from the earliest stage that wrote what a failed check covers, then let the run continue:
+  - `order_lines_plus_rejected`, `repeated_order_line_keys`, `order_lines_unknown_product`, `order_lines_unknown_promo_code`, `orders_without_purchase`, `purchases_without_order`: from `load_order_lines` (the corrections are reapplied after it).
+  - `corrections_applied_plus_rejected`, `applied_corrections_not_in_order_lines`, `promo_lines_zero_discount`: from `apply_corrections`. This is what a rollback of `order_lines` past the corrections looks like (`postmortems/2026-12-19-drill-2-bad-rollback.md`).
+  - `events_plus_rejected`, `repeated_event_ids`: from `load_events`.
+  If it fails again, stop and tell the owner.
 - **`Only <n> of <m> corrections show in order_lines after the MERGE`**: restart from `apply_corrections`.
 - **`<table> had <n> rows before maintenance and <m> after`**: stop. Roll the table back to its snapshot from before maintenance (section 10) and tell the owner.
 

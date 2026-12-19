@@ -49,6 +49,8 @@ Prerequisites: Docker Desktop with WSL2 (Windows) or Docker Engine with Compose 
 
 ## Running it
 
+Before a whole-history run, shut down any notebook kernel and check that `docker compose exec spark pgrep -af "ipykernel|SparkSubmit"` lists nothing (a second Spark program can push the run over the 6 GB limit; `runbooks/recovery.md`, section 3).
+
 ```
 docker compose exec spark bash
 cd ~/work/jobs
@@ -58,6 +60,7 @@ spark-submit run_pipeline.py --dataset history
 - One month only: `spark-submit run_pipeline.py --dataset history --month 2025-11`.
 - The 2% practice copy, in its own tables (`lake.kloudkart_dev`): `KK_NAMESPACE=lake.kloudkart_dev spark-submit run_pipeline.py --dataset dev`.
 - Restart from a failed stage: `spark-submit run_pipeline.py --dataset history --from-stage <stage>`.
+- Rebuild the curated tables only (used to time the rebuild without the checks): `--to-stage load_events`, then `--from-stage reconcile`.
 - Access while running: JupyterLab at `http://localhost:8888/lab?token=<your JUPYTER_TOKEN>`, the Spark UI at `http://localhost:4040`.
 - Stop the environment: `docker compose down`. Never add `-v`: it deletes the generated data and every curated table.
 - Checking a run, recovering from a failure and rolling a table back are in [`runbooks/recovery.md`](runbooks/recovery.md).

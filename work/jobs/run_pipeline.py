@@ -5,12 +5,14 @@ to the run_log table as soon as it finishes, so a run that stops midway still
 shows what completed. If a stage fails, the later stages are marked as not run,
 and the pipeline exits with an error code. Every stage replaces what it wrote
 before, so a failed run can be rerun from the start, or from the failed stage
-with --from-stage.
+with --from-stage. --to-stage stops after a stage, for example to time the rebuild
+without the checks that follow it.
 
 Usage:
     KK_NAMESPACE=lake.kloudkart_dev spark-submit run_pipeline.py --dataset dev
     spark-submit run_pipeline.py --dataset history --month 2025-11
     spark-submit run_pipeline.py --dataset history --from-stage load_events
+    spark-submit run_pipeline.py --dataset history --to-stage load_events
 """
 
 import argparse
@@ -47,6 +49,18 @@ STAGES = [
     ("maintain_tables", maintain_tables.run, "skip"),
 ]
 STAGE_NAMES = [name for name, _, _ in STAGES]
+# A failed reconcile means a table is wrong, not reconcile itself: rerunning reconcile
+# alone would fail again. Each check points to the stage that wrote what it checks.
+RECONCILE_RESTART = "the stage that wrote the data each failed check names (runbooks/recovery.md, section 8)"
+
+
+def stage_range(from_stage: str | None, to_stage: str | None) -> tuple[int, int]:
+    """Positions in STAGES of the first and last stage to run."""
+    first = STAGE_NAMES.index(from_stage) if from_stage else 0
+    last = STAGE_NAMES.index(to_stage) if to_stage else len(STAGES) - 1
+    if first > last:
+        raise ValueError(f"--from-stage {from_stage} comes after --to-stage {to_stage}.")
+    return first, last
 
 
 def log_stage(spark, run_id, stage_no, stage, dataset, month, status, started, finished=None, counts=None, error=None):
@@ -80,32 +94,37 @@ def short_error(error: Exception) -> str:
     return f"{type(error).__name__}: {message}"[:MAX_ERROR_CHARS]
 
 
-def run(spark, dataset: str, month: str | None = None, from_stage: str | None = None) -> bool:
+def run(
+    spark, dataset: str, month: str | None = None, from_stage: str | None = None, to_stage: str | None = None
+) -> bool:
     """Run the stages in order, holding the run lock. Returns True if every stage that ran succeeded."""
     settings.source_path(dataset)  # stops early on an unknown dataset
     if month:
         settings.check_month(month)
+    first, last = stage_range(from_stage, to_stage)
     run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     settings.acquire_run_lock(f"run {run_id}, dataset {dataset}, month {month or 'all'}, process {os.getpid()}")
     try:
         tables.ensure_tables(spark)
-        return run_stages(spark, run_id, dataset, month, from_stage)
+        return run_stages(spark, run_id, dataset, month, first, last)
     finally:
         settings.release_run_lock()
 
 
-def run_stages(spark, run_id: str, dataset: str, month: str | None, from_stage: str | None) -> bool:
-    """The stages themselves, logged one by one. Called by run() once it holds the run lock."""
-    first = STAGE_NAMES.index(from_stage) if from_stage else 0
+def run_stages(spark, run_id: str, dataset: str, month: str | None, first: int, last: int) -> bool:
+    """The stages from position first to last, logged one by one. Called by run() once it holds the run lock."""
     print(
         f"Run {run_id}: dataset {dataset}, {f'month {month}' if month else 'all months'}, "
-        f"stages {', '.join(STAGE_NAMES[first:])}"
+        f"stages {', '.join(STAGE_NAMES[first : last + 1])}"
     )
 
     for stage_no, (stage, job, in_month_run) in enumerate(STAGES, start=1):
         now = datetime.now(UTC)
         if stage_no <= first:
             log_stage(spark, run_id, stage_no, stage, dataset, month, "skipped (--from-stage)", now)
+            continue
+        if stage_no > last + 1:
+            log_stage(spark, run_id, stage_no, stage, dataset, month, "skipped (--to-stage)", now)
             continue
         if month and in_month_run == "skip":
             log_stage(spark, run_id, stage_no, stage, dataset, month, "skipped (month run)", now)
@@ -126,9 +145,10 @@ def run_stages(spark, run_id: str, dataset: str, month: str | None, from_stage: 
             log_stage(spark, run_id, stage_no, stage, dataset, month, "failed", now, finished, error=message)
             for later_no, (later, _, _) in enumerate(STAGES[stage_no:], start=stage_no + 1):
                 log_stage(spark, run_id, later_no, later, dataset, month, "not run (earlier stage failed)", now)
+            restart = RECONCILE_RESTART if stage == "reconcile" else stage
             print(
                 f"Stage {stage} failed after {(finished - now).total_seconds():.0f}s. Later stages not run. "
-                f"Fix the cause, then rerun with --from-stage {stage}."
+                f"Fix the cause, then rerun with --from-stage {restart}."
             )
             return False
 
@@ -147,7 +167,8 @@ def run_stages(spark, run_id: str, dataset: str, month: str | None, from_stage: 
         )
         print(f"Stage {stage} succeeded in {(finished - now).total_seconds():.0f}s: {counts}")
 
-    print(f"Run {run_id} finished: every stage succeeded.")
+    stopped_early = f" (stopped after {STAGE_NAMES[last]}, --to-stage)" if last < len(STAGES) - 1 else ""
+    print(f"Run {run_id} finished: every stage succeeded{stopped_early}.")
     return True
 
 
@@ -156,9 +177,11 @@ if __name__ == "__main__":
     parser.add_argument("--dataset", choices=settings.DATASETS, default="history")
     parser.add_argument("--month", help="Reprocess one month only, for example 2025-11.")
     parser.add_argument("--from-stage", choices=STAGE_NAMES, help="Start from this stage, after fixing a failure.")
+    parser.add_argument("--to-stage", choices=STAGE_NAMES, help="Stop after this stage.")
     args = parser.parse_args()
+    stage_range(args.from_stage, args.to_stage)  # refuse a wrong range before starting Spark
 
     spark = settings.get_spark("run_pipeline")
-    succeeded = run(spark, args.dataset, args.month, args.from_stage)
+    succeeded = run(spark, args.dataset, args.month, args.from_stage, args.to_stage)
     spark.stop()
     sys.exit(0 if succeeded else 1)
