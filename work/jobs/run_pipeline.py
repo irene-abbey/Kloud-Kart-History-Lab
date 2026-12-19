@@ -220,6 +220,8 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGTERM, stop_on_sigterm)
     spark = settings.get_spark("run_pipeline")
-    succeeded = run(spark, args.dataset, args.month, args.from_stage, args.to_stage)
-    spark.stop()
+    try:
+        succeeded = run(spark, args.dataset, args.month, args.from_stage, args.to_stage)
+    finally:
+        spark.stop()
     sys.exit(0 if succeeded else 1)

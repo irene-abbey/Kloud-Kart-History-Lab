@@ -23,7 +23,15 @@ def main() -> None:
     parser.add_argument("snapshot_id", type=int, help="the snapshot to return to, from table_history.py")
     parser.add_argument("--confirm", metavar="TABLE", help="the table name again, to roll back for real")
     args = parser.parse_args()
-    settings.refuse_if_run_in_progress()
+    settings.acquire_run_lock(f"rollback of {args.table}")
+    try:
+        roll_back(args)
+    finally:
+        settings.release_run_lock()
+
+
+def roll_back(args) -> None:
+    """Print the current and target snapshots, and roll back only when confirmed."""
     spark = settings.get_spark("rollback")
     table = settings.CURATED_TABLES[args.table]
     current = spark.sql(

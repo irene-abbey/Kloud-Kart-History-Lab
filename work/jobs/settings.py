@@ -95,12 +95,6 @@ def release_run_lock() -> None:
         pass
 
 
-def refuse_if_run_in_progress() -> None:
-    """Stop a tool that changes tables while a run holds the lake."""
-    if os.path.exists(RUN_LOCK):
-        raise RunInProgressError(_lock_message())
-
-
 def _lock_message() -> str:
     with open(RUN_LOCK) as lock:
         holder = lock.read().strip()

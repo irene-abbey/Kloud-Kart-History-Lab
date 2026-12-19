@@ -58,7 +58,7 @@ Every count below comes from the full two-year history generated for cohort `coh
 
 ### 6. Most months' pending orders are never updated
 
-- **What:** 585,104 order lines, 11% of all lines, are `pending`. Each month was exported once, on the 2nd of the next month, so a line pending then stays pending. Only November got a second export, where 28,123 of the 31,012 changed lines (91%) turned out delivered.
+- **What:** 554,092 curated order lines, 11% of all lines, are `pending` (585,104 in the raw exports, which also hold the 31,012 November lines the second export replaced). Each month was exported once, on the 2nd of the next month, so a line pending then stays pending. Only November got a second export, where 28,123 of the 31,012 changed lines (91%) turned out delivered.
 - **How found:** counting `status` values, and comparing the two November exports. (Notebook: *how did the statuses change* and *what values do the text columns hold*.)
 - **Effect if uncaught:** if pending counts as revenue, some cancelled and returned orders count as sales; if it doesn't, real sales are missed. Late-month orders, and so late-month promotions, are affected most.
 - **Fix:** a decision to record in an ADR, using the November evidence, and listed in the memo as something that couldn't be verified.
@@ -153,7 +153,7 @@ Every count below comes from the full two-year history generated for cohort `coh
 
 ## Could not verify
 
-- **What pending orders finally became.** 585,104 order lines (11%) are still pending in the only export of their month. Holder: the order system team, which has today's status of every order. We cannot get it from the exports because each month was exported once, two days after it ended. Cost: 45.3 million cedis of promotion takings is reported separately as pending, and Black Friday 2024's result cannot be judged (7.6 million cedis pending).
+- **What pending orders finally became.** 554,092 curated order lines (11%) are still pending in the latest export of their month; for every month except November that is the only export. Holder: the order system team, which has today's status of every order. We cannot get it from the exports because each month was exported once, two days after it ended. Cost: 45.3 million cedis of promotion takings is reported separately as pending, and Black Friday 2024's result cannot be judged (7.6 million cedis pending).
 - **Which orders the 5 refunds belong to.** Their order ids have 11 characters and match no order (finding 11). Holder: Finance, who raised them. Cost: small; the 5 refunds are applied nowhere and listed for Finance.
 - **Why 12 and 13 July 2025 have almost no activity** (finding 9): a planned switch-over, an outage, or lost data. Holder: the platform team. Cost: the two days are left out of every baseline. If sales happened but were not recorded, July 2025's figures are too low.
 - **Margins by category.** The exports hold prices and discounts, not costs. Holder: Finance. Cost: the memo can say which promotions brought in more takings than the discounts given away, not which made a profit.

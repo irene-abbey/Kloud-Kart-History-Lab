@@ -103,7 +103,7 @@ On the full history generated for `COHORT=cohort_1`, a correct run gives: order 
 - If it does not stop within a minute, from PowerShell: `docker compose exec spark pkill -f run_pipeline.py` (a plain kill: the runner turns it into a normal exit and removes its lock)
 - Then check nothing is still running: `docker compose exec spark pgrep -af run_pipeline.py` prints nothing. (Search for `run_pipeline.py`, not `spark-submit`: once started, the Java process no longer has `spark-submit` in its name, so that search finds nothing even while a run is going.)
 
-**The run lock.** While a run is going, it holds `/home/jovyan/lake/pipeline.lock`, which says which run it is. A second run refuses to start, and `rollback.py` and `remove_orphan_files.py --delete` refuse to change anything, with the message `A pipeline run holds the lake`. A run that ends, fails, is stopped with Ctrl+C or with a plain `pkill` removes the lock itself. A run killed outright (`pkill -9`, the machine switched off) cannot, so the lock stays behind. Then, and only after the check above shows nothing running, remove it:
+**The run lock.** While a run is going, it holds `/home/jovyan/lake/pipeline.lock`, which says which run it is. A second run refuses to start, and `rollback.py` and `remove_orphan_files.py --delete` refuse to change anything, with the message `A pipeline run holds the lake`. They also hold the lock while they work (as does `maintain_tables.py` run on its own), so no run can start meanwhile; a run started then refuses with the same message, naming the tool. A run that ends, fails, is stopped with Ctrl+C or with a plain `pkill` removes the lock itself. A run killed outright (`pkill -9`, the machine switched off) cannot, so the lock stays behind. Then, and only after the check above shows nothing running, remove it:
 
 ```
 docker compose exec spark rm /home/jovyan/lake/pipeline.lock
@@ -173,7 +173,7 @@ spark-submit rollback.py order_lines <snapshot_id> --confirm order_lines
 
 ## 11. Read a table as it was before a change
 
-Without changing anything: `SELECT ... FROM lake.kloudkart.order_lines VERSION AS OF <snapshot_id>` or `... TIMESTAMP AS OF '2026-12-14 13:56:00'`. This is how to show the discounts before and after Finance's corrections.
+Without changing anything: `SELECT ... FROM lake.kloudkart.order_lines VERSION AS OF <snapshot_id>` or `... TIMESTAMP AS OF '2026-12-14 13:56:00'`. For Finance's corrections there is a ready tool: `spark-submit corrections_before_after.py` finds the corrections' MERGE in `order_lines`' history and prints, per promotion, the discount and the delivered revenue net of discount before and after it.
 
 ## 12. Never
 

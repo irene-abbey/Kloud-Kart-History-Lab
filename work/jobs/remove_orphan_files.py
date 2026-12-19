@@ -8,8 +8,9 @@ and lists the difference. Nothing is deleted unless --delete is given.
 
 Iceberg's own remove_orphan_files procedure refuses to touch files younger than 24
 hours, to protect writes still in progress. This script is for the hour after a
-failure, so it carries the same protection another way: --delete refuses to run while
-the pipeline's run lock exists (settings.RUN_LOCK, runbooks/recovery.md, section 6).
+failure, so it carries the same protection another way: --delete takes the pipeline's run
+lock for as long as it lists and deletes, so it refuses while a run holds it, and no run can
+start meanwhile (settings.RUN_LOCK, runbooks/recovery.md, section 6).
 
 Usage:
     spark-submit remove_orphan_files.py --table events
@@ -47,16 +48,8 @@ def find_orphans(spark, table: str) -> list:
     return sorted(path for path in on_disk if path not in referenced)
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="List or delete files a failed run left in a curated table.")
-    parser.add_argument("--table", choices=sorted(settings.CURATED_TABLES), required=True)
-    parser.add_argument(
-        "--delete", action="store_true", help="Delete the files listed. Only when no run is in progress."
-    )
-    args = parser.parse_args()
-
-    if args.delete:
-        settings.refuse_if_run_in_progress()
+def clean_up(args) -> None:
+    """List the orphan files of one table, and delete them with --delete."""
     spark = settings.get_spark("remove_orphan_files")
     table = settings.CURATED_TABLES[args.table]
     orphans = find_orphans(spark, table)
@@ -71,3 +64,25 @@ if __name__ == "__main__":
     elif orphans:
         print("Nothing deleted. Rerun with --delete once you are sure no pipeline run is in progress.")
     spark.stop()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="List or delete files a failed run left in a curated table.")
+    parser.add_argument("--table", choices=sorted(settings.CURATED_TABLES), required=True)
+    parser.add_argument(
+        "--delete", action="store_true", help="Delete the files listed. Only when no run is in progress."
+    )
+    args = parser.parse_args()
+    if not args.delete:
+        clean_up(args)
+        return
+    # Held for the whole listing and deleting, so no run can start and write new files meanwhile.
+    settings.acquire_run_lock(f"remove_orphan_files --delete on {args.table}")
+    try:
+        clean_up(args)
+    finally:
+        settings.release_run_lock()
+
+
+if __name__ == "__main__":
+    main()

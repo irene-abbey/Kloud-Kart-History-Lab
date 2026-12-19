@@ -1,4 +1,4 @@
-"""One run at a time: the run lock refuses a second run, and the tools refuse to change tables during a run."""
+"""One writer at a time: the run lock refuses a second run, and a tool that holds it keeps runs out."""
 
 import pytest
 import settings
@@ -20,11 +20,10 @@ def test_a_second_run_is_refused_until_the_first_releases(lock):
     assert lock.read_text() == "run B"
 
 
-def test_tools_refuse_while_a_run_holds_the_lake(lock):
-    settings.refuse_if_run_in_progress()  # no lock: allowed
-    settings.acquire_run_lock("run A")
-    with pytest.raises(settings.RunInProgressError):
-        settings.refuse_if_run_in_progress()
+def test_a_run_cannot_start_while_a_tool_holds_the_lake(lock):
+    settings.acquire_run_lock("remove_orphan_files --delete on events")
+    with pytest.raises(settings.RunInProgressError, match="remove_orphan_files"):
+        settings.acquire_run_lock("run B")
 
 
 def test_releasing_a_missing_lock_is_harmless(lock):
