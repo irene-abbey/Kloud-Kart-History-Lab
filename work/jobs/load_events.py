@@ -125,8 +125,8 @@ def curated_values(rows: DataFrame) -> DataFrame:
         .withColumn(
             "curated_price",
             F.coalesce(
-                # Decimal before rounding: a double such as 2.675 is stored just below it.
-                F.round(F.col("price_ghs").cast("decimal(18, 4)"), 2).cast(schemas.MONEY),
+                # Spark rounds a double half up from its shortest decimal form, so 2.675 gives 2.68.
+                F.round("price_ghs", 2).cast(schemas.MONEY),
                 (F.col("price_pesewas").cast("decimal(18, 0)") / PESEWAS_PER_CEDI).cast(schemas.MONEY),
             ),
         )
@@ -141,12 +141,12 @@ def reject_reason():
         F.col("event_ts") < F.lit(settings.HISTORY_END).cast("timestamp")
     )
     return (
-        F.when(F.col("event_id").isNull(), "missing event_id")
-        .when(F.col("event_ts").isNull() | ~in_history, "event time missing or outside the history period")
-        .when(F.col("curated_type").isNull(), "unknown event type")
+        F.when(F.col("event_id").isNull(), schemas.REASON_MISSING_EVENT_ID)
+        .when(F.col("event_ts").isNull() | ~in_history, schemas.REASON_EVENT_TIME_OUTSIDE_HISTORY)
+        .when(F.col("curated_type").isNull(), schemas.REASON_UNKNOWN_EVENT_TYPE)
         .when(
             (F.col("curated_price").isNull() & (F.col("curated_type") != "search")) | (F.col("curated_price") < 0),
-            "price missing on a non-search event, or negative",
+            schemas.REASON_BAD_EVENT_PRICE,
         )
     )
 
@@ -187,7 +187,7 @@ def keep_first_delivery(passed: DataFrame, repeated_ids: DataFrame) -> tuple[Dat
     superseded = (
         ranked.filter(F.col("delivery") > 1)
         .drop("delivery", "repeated")
-        .withColumn("reason", F.lit("repeated copy of an event already kept (same event_id)"))
+        .withColumn("reason", F.lit(schemas.REASON_REPEATED_EVENT))
     )
     return kept, superseded
 
@@ -233,9 +233,7 @@ def build(spark, base: str, month: str | None = None):
         "platform",
         "app_version",
     )
-    rejected = failed.select("record_month", "reason", "record").unionByName(
-        superseded.select("record_month", "reason", "record")
-    )
+    rejected = tables.rejected_rows(failed, superseded)
     return clean, rejected, raw_count, repeated_ids
 
 

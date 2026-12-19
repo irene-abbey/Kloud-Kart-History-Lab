@@ -3,6 +3,7 @@
 from decimal import Decimal
 
 import apply_corrections
+import schemas
 
 
 def reasons(spark, rows):
@@ -30,9 +31,9 @@ def test_corrections_that_cannot_be_applied_are_rejected(spark):
         ("O1", 1, Decimal("25.00"), PROMO, True, "FS1", 2, Decimal("10.00")),
     ]
     assert reasons(spark, rows) == [
-        "negative correct discount",
-        "order line not found in the orders",
-        "not a promotion discount correction; listed for Finance, not applied",
-        "order line has no promotion code",
-        "correct discount is larger than the line's value",
+        schemas.REASON_NEGATIVE_CORRECTION,
+        schemas.REASON_LINE_NOT_FOUND,
+        schemas.REASON_NOT_PROMO_CORRECTION,
+        schemas.REASON_LINE_WITHOUT_PROMO,
+        schemas.REASON_CORRECTION_TOO_LARGE,
     ]

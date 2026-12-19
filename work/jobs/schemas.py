@@ -35,6 +35,33 @@ KNOWN_CHANNELS = ["web", "app", "whatsapp"]
 # Free items: a promo code that is not in the calendar, with a 0.00 price and discount by
 # design (data_findings.md, what looked wrong but isn't).
 FREE_ITEM_CODE = "FREEGIFT"
+# Reasons a raw row is rejected, as stored in rejected_rows.reason. Every stage and test
+# uses these names, so one reason is always spelled one way.
+# Order lines (load_order_lines.py).
+REASON_MISSING_ORDER_KEY = "missing order_id or line_no"
+REASON_BAD_CUSTOMER_ID = "customer_id missing or not in the C plus 7 digits format"
+REASON_MISSING_PRODUCT = "missing product_id"
+REASON_BAD_QUANTITY = "quantity missing or not positive"
+REASON_BAD_PRICE_OR_DISCOUNT = "price or discount missing or negative"
+REASON_ORDER_TIME_OUTSIDE_HISTORY = "order time missing or outside the history period"
+REASON_UNKNOWN_STATUS = "unknown status"
+REASON_UNKNOWN_CHANNEL = "unknown channel"
+REASON_SUPERSEDED_EXPORT = "superseded by a later export of the same order line"
+# Events (load_events.py).
+REASON_MISSING_EVENT_ID = "missing event_id"
+REASON_EVENT_TIME_OUTSIDE_HISTORY = "event time missing or outside the history period"
+REASON_UNKNOWN_EVENT_TYPE = "unknown event type"
+REASON_BAD_EVENT_PRICE = "price missing on a non-search event, or negative"
+REASON_REPEATED_EVENT = "repeated copy of an event already kept (same event_id)"
+# Finance's corrections (apply_corrections.py).
+REASON_MISSING_CORRECTION_FIELDS = "missing order_id, line_no or correct discount"
+REASON_NEGATIVE_CORRECTION = "negative correct discount"
+REASON_LINE_NOT_FOUND = "order line not found in the orders"
+REASON_NOT_PROMO_CORRECTION = "not a promotion discount correction; listed for Finance, not applied"
+REASON_LINE_WITHOUT_PROMO = "order line has no promotion code"
+REASON_CORRECTION_TOO_LARGE = "correct discount is larger than the line's value"
+REASON_CONFLICTING_CORRECTIONS = "conflicting corrections for the same order line; none applied"
+REASON_COPY_OF_CORRECTION = "copy of another correction for the same order line"
 # Raw event name on either platform -> curated name (finding 2). The only place names are mapped.
 EVENT_TYPE_NAMES = {
     "page_view": "view",

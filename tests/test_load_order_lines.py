@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import load_order_lines
+import schemas
 from pyspark.sql import functions as F
 
 
@@ -37,10 +38,10 @@ def make_rows(spark, rows):
         for order_id, line_no, exported_at, reason in rows
     ]
     schema = (
-        "order_id string, line_no int, customer_id long, product_id int, quantity int, unit_price_ghs decimal(12,2), "
-        "discount_ghs decimal(12,2), promo_code string, order_ts timestamp, channel string, city string, "
-        "status string, "
-        "exported_at timestamp, export_date date, record_month string, record string, reason string"
+        "order_id string, line_no int, customer_id long, product_id int, quantity int, "
+        "unit_price_ghs decimal(12,2), discount_ghs decimal(12,2), promo_code string, order_ts timestamp, "
+        "channel string, city string, status string, exported_at timestamp, export_date date, "
+        "record_month string, record string, reason string"
     )
     return spark.createDataFrame(data, schema)
 
@@ -50,16 +51,18 @@ def test_latest_export_is_kept_and_older_is_superseded(spark):
     clean, rejected = load_order_lines.split_latest(rows)
     assert clean.count() == 1
     assert clean.first()["exported_at"].date() == date(2026, 1, 5)
-    assert [r["reason"] for r in rejected.collect()] == ["superseded by a later export of the same order line"]
+    assert [r["reason"] for r in rejected.collect()] == [schemas.REASON_SUPERSEDED_EXPORT]
 
 
 def test_failing_latest_export_is_not_replaced_by_an_older_one(spark):
-    rows = make_rows(spark, [("O2", 1, at(2025, 12, 1), None), ("O2", 1, at(2026, 1, 5), "unknown status")])
+    rows = make_rows(
+        spark, [("O2", 1, at(2025, 12, 1), None), ("O2", 1, at(2026, 1, 5), schemas.REASON_UNKNOWN_STATUS)]
+    )
     clean, rejected = load_order_lines.split_latest(rows)
     assert clean.count() == 0
     assert sorted(r["reason"] for r in rejected.collect()) == [
-        "superseded by a later export of the same order line",
-        "unknown status",
+        schemas.REASON_SUPERSEDED_EXPORT,
+        schemas.REASON_UNKNOWN_STATUS,
     ]
 
 
@@ -67,13 +70,13 @@ def test_rows_without_a_key_are_rejected_with_their_own_reason(spark):
     rows = make_rows(
         spark,
         [
-            (None, 1, at(2026, 1, 5), "missing order_id or line_no"),
-            (None, 1, at(2026, 1, 6), "missing order_id or line_no"),
+            (None, 1, at(2026, 1, 5), schemas.REASON_MISSING_ORDER_KEY),
+            (None, 1, at(2026, 1, 6), schemas.REASON_MISSING_ORDER_KEY),
         ],
     )
     clean, rejected = load_order_lines.split_latest(rows)
     assert clean.count() == 0
-    assert rejected.filter(F.col("reason") == "missing order_id or line_no").count() == 2
+    assert rejected.filter(F.col("reason") == schemas.REASON_MISSING_ORDER_KEY).count() == 2
 
 
 def test_every_row_ends_up_in_exactly_one_place(spark):
@@ -82,7 +85,7 @@ def test_every_row_ends_up_in_exactly_one_place(spark):
         [
             ("O3", 1, at(2025, 12, 1), None),
             ("O3", 1, at(2026, 1, 5), None),
-            ("O3", 2, at(2026, 1, 5), "unknown channel"),
+            ("O3", 2, at(2026, 1, 5), schemas.REASON_UNKNOWN_CHANNEL),
             ("O4", 1, at(2026, 1, 5), None),
         ],
     )

@@ -101,11 +101,29 @@ def ensure_tables(spark) -> None:
         spark.sql(ddl)
 
 
+# The columns every job hands to replace_rejected, in this order.
+REJECTED_COLUMNS = ("record_month", "reason", "record")
+
+
+def rejected_rows(*parts: DataFrame, reason_column: str = "reason") -> DataFrame:
+    """Combine the rows each check rejected into the shape replace_rejected writes.
+
+    Every part must have record_month, record and its reason in reason_column; other
+    columns are dropped. Used by every load stage, so the rejected-row columns are
+    defined here only.
+    """
+    shaped = [part.select("record_month", F.col(reason_column).alias("reason"), "record") for part in parts]
+    combined = shaped[0]
+    for part in shaped[1:]:
+        combined = combined.unionByName(part)
+    return combined
+
+
 def replace_rejected(spark, rejected: DataFrame, source: str, month: str | None = None) -> int:
     """Replace one source's rejected rows (for one month, or all) with a new set.
 
     One overwrite, so readers see the old set or the new one, never a half-replaced table.
-    rejected must have the columns record_month, reason and record. Returns the
+    rejected must have the columns in REJECTED_COLUMNS (see rejected_rows). Returns the
     number of rows written.
     """
     scope = F.col("source") == source
@@ -113,9 +131,7 @@ def replace_rejected(spark, rejected: DataFrame, source: str, month: str | None 
         scope = scope & (F.col("record_month") == month)
     rows = rejected.select(
         F.lit(source).alias("source"),
-        "record_month",
-        "reason",
-        "record",
+        *REJECTED_COLUMNS,
         F.current_timestamp().alias("rejected_at"),
     )
     rows.writeTo(settings.REJECTED_ROWS_TABLE).overwrite(scope)

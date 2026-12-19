@@ -83,20 +83,22 @@ def reject_reason():
         F.col("order_ts") < F.lit(settings.HISTORY_END).cast("timestamp")
     )
     return (
-        F.when(F.col("order_id").isNull() | F.col("line_no").isNull(), "missing order_id or line_no")
-        .when(~F.col("customer_ok"), "customer_id missing or not in the C plus 7 digits format")
-        .when(F.col("product_id").isNull(), "missing product_id")
-        .when(F.col("quantity").isNull() | (F.col("quantity") <= 0), "quantity missing or not positive")
+        F.when(F.col("order_id").isNull() | F.col("line_no").isNull(), schemas.REASON_MISSING_ORDER_KEY)
+        .when(~F.col("customer_ok"), schemas.REASON_BAD_CUSTOMER_ID)
+        .when(F.col("product_id").isNull(), schemas.REASON_MISSING_PRODUCT)
+        .when(F.col("quantity").isNull() | (F.col("quantity") <= 0), schemas.REASON_BAD_QUANTITY)
         .when(
             F.col("unit_price_ghs").isNull()
             | (F.col("unit_price_ghs") < 0)
             | F.col("discount_ghs").isNull()
             | (F.col("discount_ghs") < 0),
-            "price or discount missing or negative",
+            schemas.REASON_BAD_PRICE_OR_DISCOUNT,
         )
-        .when(F.col("order_ts").isNull() | ~in_history, "order time missing or outside the history period")
-        .when(F.col("status").isNull() | ~F.col("status").isin(schemas.KNOWN_STATUSES), "unknown status")
-        .when(F.col("channel").isNull() | ~F.col("channel").isin(schemas.KNOWN_CHANNELS), "unknown channel")
+        .when(F.col("order_ts").isNull() | ~in_history, schemas.REASON_ORDER_TIME_OUTSIDE_HISTORY)
+        .when(F.col("status").isNull() | ~F.col("status").isin(schemas.KNOWN_STATUSES), schemas.REASON_UNKNOWN_STATUS)
+        .when(
+            F.col("channel").isNull() | ~F.col("channel").isin(schemas.KNOWN_CHANNELS), schemas.REASON_UNKNOWN_CHANNEL
+        )
     )
 
 
@@ -117,10 +119,8 @@ def split_latest(rows: DataFrame) -> tuple[DataFrame, DataFrame]:
     latest = ranked.filter(F.col("export_rank") == 1)
     clean = latest.filter(F.col("reason").isNull()).select(*COLUMNS)
     failed = latest.filter(F.col("reason").isNotNull())
-    superseded = ranked.filter(F.col("export_rank") > 1).withColumn(
-        "reason", F.lit("superseded by a later export of the same order line")
-    )
-    rejected = failed.unionByName(superseded).select("record_month", "reason", "record")
+    superseded = ranked.filter(F.col("export_rank") > 1).withColumn("reason", F.lit(schemas.REASON_SUPERSEDED_EXPORT))
+    rejected = tables.rejected_rows(failed, superseded)
     return clean, rejected
 
 

@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import load_events
+import schemas
 
 SCHEMA = (
     "event_id string, event_type string, event_ts timestamp, price_ghs double, price_pesewas long, customer_id long"
@@ -27,7 +28,8 @@ def test_both_platforms_get_the_same_names_prices_and_guests(spark):
             ("old", "page_view", at(2025, 3, 1, 10), 249.99, None, None),  # old platform: cedis, guest empty
             ("new", "view", at(2025, 8, 1, 10), None, 24999, 0),  # new platform: pesewas, guest 0
             ("cart", "cart_add", at(2025, 3, 1, 10), 10.0, None, 42),
-            ("half", "view", at(2025, 3, 1, 10), 2.675, None, 42),  # a double just below 2.675
+            ("half", "view", at(2025, 3, 1, 10), 2.675, None, 42),  # a half: rounds up
+            ("below", "view", at(2025, 3, 1, 10), 2.67499999, None, 42),  # just below a half: rounds down
         ],
     )
     by_id = {r["event_id"]: r for r in rows}
@@ -36,7 +38,8 @@ def test_both_platforms_get_the_same_names_prices_and_guests(spark):
     assert by_id["old"]["curated_price"] == by_id["new"]["curated_price"] == Decimal("249.99")
     assert by_id["old"]["curated_customer"] is None and by_id["new"]["curated_customer"] is None
     assert by_id["cart"]["curated_customer"] == 42
-    assert by_id["half"]["curated_price"] == Decimal("2.68")  # rounded as a decimal, not as a double
+    assert by_id["half"]["curated_price"] == Decimal("2.68")
+    assert by_id["below"]["curated_price"] == Decimal("2.67")  # rounded once, not first to 4 places
     assert all(r["reason"] is None for r in rows)
 
 
@@ -52,10 +55,10 @@ def test_bad_events_are_rejected_with_their_own_reason(spark):
         ],
     )
     assert [r["reason"] for r in rows] == [
-        "missing event_id",
-        "event time missing or outside the history period",
-        "unknown event type",
-        "price missing on a non-search event, or negative",
+        schemas.REASON_MISSING_EVENT_ID,
+        schemas.REASON_EVENT_TIME_OUTSIDE_HISTORY,
+        schemas.REASON_UNKNOWN_EVENT_TYPE,
+        schemas.REASON_BAD_EVENT_PRICE,
         None,
     ]
 
@@ -78,4 +81,4 @@ def test_the_first_delivery_of_a_repeated_event_is_kept_and_later_copies_are_sup
         "part-00000-resend.parquet",
         "part-00001-resend.parquet",
     ]
-    assert {r["reason"] for r in superseded.collect()} == {"repeated copy of an event already kept (same event_id)"}
+    assert {r["reason"] for r in superseded.collect()} == {schemas.REASON_REPEATED_EVENT}

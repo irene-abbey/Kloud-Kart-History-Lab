@@ -99,8 +99,7 @@ On the full history generated for `COHORT=cohort_1`, a correct run gives: order 
 
 ## 6. Stop a run safely
 
-- When you can, stop between stages: wait for the next `Stage ... succeeded` line, then press Ctrl+C.
-- In the terminal running it, press **Ctrl+C once** and wait for the prompt. If a run stops after `load_order_lines` and before `apply_corrections` has finished, `order_lines` holds the exported discounts without Finance's corrections: rerun from `load_order_lines` before anyone uses the tables (`postmortems/2026-12-18-stopped-at-closing-time.md`). After any stop, run `spark-submit run_pipeline.py --dataset history --from-stage reconcile` (or restart from the stopped stage) before anyone uses the tables: reconcile shows whether the tables still agree.
+- In the terminal running it, wait for the next `Stage ... succeeded` line when you can, so the run stops between stages, then press **Ctrl+C once** and wait for the prompt. If a run stops after `load_order_lines` and before `apply_corrections` has finished, `order_lines` holds the exported discounts without Finance's corrections: rerun from `load_order_lines` before anyone uses the tables (`postmortems/2026-12-18-stopped-at-closing-time.md`). After any stop, run `spark-submit run_pipeline.py --dataset history --from-stage reconcile` (or restart from the stopped stage) before anyone uses the tables: reconcile shows whether the tables still agree.
 - If it does not stop within a minute, from PowerShell: `docker compose exec spark pkill -f run_pipeline.py` (a plain kill: the runner turns it into a normal exit and removes its lock)
 - Then check nothing is still running: `docker compose exec spark pgrep -af run_pipeline.py` prints nothing. (Search for `run_pipeline.py`, not `spark-submit`: once started, the Java process no longer has `spark-submit` in its name, so that search finds nothing even while a run is going.)
 

@@ -48,16 +48,16 @@ def reject_reason():
     return (
         F.when(
             F.col("order_id").isNull() | F.col("line_no").isNull() | F.col("correct_discount_ghs").isNull(),
-            "missing order_id, line_no or correct discount",
+            schemas.REASON_MISSING_CORRECTION_FIELDS,
         )
-        .when(F.col("correct_discount_ghs") < 0, "negative correct discount")
-        .when(F.col("line_found").isNull(), "order line not found in the orders")
+        .when(F.col("correct_discount_ghs") < 0, schemas.REASON_NEGATIVE_CORRECTION)
+        .when(F.col("line_found").isNull(), schemas.REASON_LINE_NOT_FOUND)
         .when(
             F.col("reason").isNull() | (F.col("reason") != PROMO_CORRECTION_REASON),
-            "not a promotion discount correction; listed for Finance, not applied",
+            schemas.REASON_NOT_PROMO_CORRECTION,
         )
-        .when(F.col("promo_code").isNull(), "order line has no promotion code")
-        .when(F.col("correct_discount_ghs") > line_value, "correct discount is larger than the line's value")
+        .when(F.col("promo_code").isNull(), schemas.REASON_LINE_WITHOUT_PROMO)
+        .when(F.col("correct_discount_ghs") > line_value, schemas.REASON_CORRECTION_TOO_LARGE)
     )
 
 
@@ -80,16 +80,12 @@ def build(spark, base: str, order_lines: DataFrame):
     apply = ranked.filter((F.col("values") == 1) & (F.col("copy") == 1)).select(*KEYS, "correct_discount_ghs")
     duplicates = ranked.filter((F.col("values") > 1) | (F.col("copy") > 1)).withColumn(
         "reason_rejected",
-        F.when(F.col("values") > 1, "conflicting corrections for the same order line; none applied").otherwise(
-            "copy of another correction for the same order line"
+        F.when(F.col("values") > 1, schemas.REASON_CONFLICTING_CORRECTIONS).otherwise(
+            schemas.REASON_COPY_OF_CORRECTION
         ),
     )
 
-    rejected = (
-        failed.select("record_month", "reason_rejected", "record")
-        .unionByName(duplicates.select("record_month", "reason_rejected", "record"))
-        .withColumnRenamed("reason_rejected", "reason")
-    )
+    rejected = tables.rejected_rows(failed, duplicates, reason_column="reason_rejected")
     return apply, rejected, corrections.count()
 
 
