@@ -24,7 +24,7 @@ All measured (docs/runtime_report.md). The Spark figures are in `docs/evidence/r
 - **100%, Pandas, killed,** 2 CPUs and 2 GB. Out of memory before printing a line.
 - **2%, Spark (whole pipeline, all checks), 3 min 47 s,** 4 CPUs and 6 GB, one machine.
 - **100%, Spark, 15 min 23 s to rebuild the curated history,** 20 to 22 minutes for a whole run with the checks and the report, 4 CPUs and 6 GB, one machine. Peak memory 5.92 GiB; all 4 CPUs busy throughout.
-- **One month (November 2025), Spark, 2 min 15 s to rebuild the month,** 2 min 53 s to 3 min 7 s for the whole month run.
+- **One month (November 2025), Spark, 2 min 15 s to rebuild the month,** 2 min 49 s to 3 min 7 s for the whole month run.
 
 ## Decision
 

@@ -9,7 +9,7 @@ Kloud Kart's analyst Adwoa has a Pandas script that answers "did the promotion w
 1. **Data diagnosis:** [`docs/data_findings.md`](docs/data_findings.md). 17 problems in the raw exports (findings 1 to 15 ranked by danger to the promotion decision; 16 and 17 found later and numbered after them), what looked wrong but isn't, and the row reconciliation. Evidence in [`work/notebooks/explore.ipynb`](work/notebooks/explore.ipynb).
 2. **A working pipeline:** [`work/jobs/`](work/jobs). Seven stages run from one script, `run_pipeline.py`. Every raw row ends up either in a curated table or in `rejected_rows` with its reason.
 3. **Decision notes:** [`docs/decisions/`](docs/decisions). Seven ADRs: sale time, pending revenue, baseline and reliability, partitioning, corrections, whether Spark is justified, and the reseller account.
-4. **Measurement report:** [`docs/runtime_report.md`](docs/runtime_report.md). The Pandas baseline against Spark, full rebuild and one-month timings against the targets, peak memory, and each tuning change with its before and after. Rebuilding the curated history takes 15 min 23 s (target 20 minutes) and one month 2 min 15 s (target 3 minutes); a whole run with the checks and the report takes 20 to 22 minutes, and 2 min 53 s to 3 min 7 s for one month.
+4. **Measurement report:** [`docs/runtime_report.md`](docs/runtime_report.md). The Pandas baseline against Spark, full rebuild and one-month timings against the targets, peak memory, and each tuning change with its before and after. Rebuilding the curated history takes 15 min 23 s (target 20 minutes) and one month 2 min 15 s (target 3 minutes); a whole run with the checks and the report takes 20 to 22 minutes, and 2 min 49 s to 3 min 7 s for one month.
 5. **Memo to Nana:** [`docs/memo_to_nana.md`](docs/memo_to_nana.md). One page, in her language.
 6. **Improvement beyond the brief:** [`docs/improvement.md`](docs/improvement.md).
 7. **Use of AI:** what was kept, fixed and rejected for each deliverable, at the end of this README (Use of AI).
@@ -83,14 +83,15 @@ Code style: install the pinned version with `pip install -r requirements-dev.txt
 - 107,923,388 raw events: 107,493,310 curated, 430,078 rejected (429,495 repeated copies, 583 outside the history period).
 - 1,891 corrections: 1,884 applied, 7 rejected (5 refunds for orders that don't exist, 2 copies).
 - 74 promotions, 72 with enough data to judge; the 72 reliable ones took GHS 225.4 million more than the same hours in ordinary weeks against GHS 56.5 million of discounts, with the reseller account set aside (ADR-007).
-- Targets: rebuilding the curated history 15 min 23 s (under 20 minutes) and one month 2 min 15 s (under 3 minutes). A whole run, adding the reconcile check, the report and maintenance, takes 20 to 22 minutes, and 2 min 53 s to 3 min 7 s for one month (`docs/runtime_report.md`).
+- Targets: rebuilding the curated history 15 min 23 s (under 20 minutes) and one month 2 min 15 s (under 3 minutes). A whole run, adding the reconcile check, the report and maintenance, takes 20 to 22 minutes, and 2 min 49 s to 3 min 7 s for one month (`docs/runtime_report.md`).
 
 ## Tested on
 
-- Final code, commit `543cd18` (19 December 2026); the next commit, `84d4500`, changed documents and moved `compare_promo.py` into `work/jobs` (used by hand for Drill 3, not by the pipeline): full runs `20261219T114127Z`, `20261219T120130Z`, `20261219T122300Z` and `20261219T124507Z`; one-month runs `20261219T130627Z` and `20261219T130935Z`; the timed rebuild `20261219T141547Z` with its checks `20261219T143114Z`, and the timed month rebuild `20261219T143628Z` with its checks `20261219T143841Z`. Every stage succeeded and reconcile passed in each; the counts are the same in every run.
-- The commits after `84d4500` change no result: they renamed variables, moved shared names into `schemas.py` and `settings.py`, added the SIGTERM handling, the rollback confirmation (`--confirm`), the run-log export and tests, and corrected documents. The unit tests and ruff pass on each.
-- The run-log rows of these runs are exported to `docs/evidence/run_log_final.md`.
-- The promotion figures in this README and in `docs/` are from `promo_performance` after run `20261219T143841Z`.
+- **Final code: commit `8443193`** (19 December 2026). Runs on it: full run `20261219T185113Z` (20 min 41 s for the whole run; the four rebuild stages 932 s, about 15 min 50 s with start-up) and one-month run `20261219T191158Z` (2 min 49 s). Every stage succeeded and reconcile passed; the counts are the same as in every earlier run.
+- **The timed runs in `docs/runtime_report.md`** ran on `543cd18`, before the last three code commits: full runs `20261219T114127Z`, `20261219T120130Z`, `20261219T122300Z` and `20261219T124507Z`; one-month runs `20261219T130627Z` and `20261219T130935Z`; the timed rebuild `20261219T141547Z` with its checks `20261219T143114Z`, and the timed month rebuild `20261219T143628Z` with its checks `20261219T143841Z`.
+- **Commits after `543cd18`:** `84d4500` changed documents and moved `compare_promo.py` into `work/jobs`; `08ca461` renamed variables and gave `compare_promo.py` a `main()`; `4b22eeb` moved shared names into `schemas.py` and `settings.py`, released the lock on SIGTERM, added the rollback confirmation and `export_run_log.py`, and corrected documents; `8443193` logs a kill in run_log, adds tests for the repeat ranking and the lock, and accounts for every run in the documents. None changed a count, as the final runs show; the one change in output is that a month run logs `promotions_rebuilt` instead of `promotions`.
+- The run-log rows of every history run since 18 December are in `docs/evidence/run_log_final.md`.
+- The promotion figures in this README and in `docs/` are from `promo_performance` after run `20261219T143841Z`, and the final runs rebuilt the same 74 rows.
 
 ## Submission check
 

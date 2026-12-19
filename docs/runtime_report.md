@@ -22,7 +22,7 @@ Each Spark run is identified by its `run_id` (its start time in UTC), so every f
 
 - **Full rebuild of the curated history: met.** 15 min 23 s in the timed rebuild (run `20261219T141547Z`). The same four stages took about 15 min 40 s to 16 min 50 s inside the four full runs of 19 December (stage times plus about 20 s of start-up). The two misses were both on the busy afternoon of 18 December, about 23 min 50 s and 23 min (see the final timings below).
 - **One month reprocessed: met.** 2 min 15 s in the timed month rebuild (`20261219T143628Z`); about 2 min 10 s and 2 min 25 s inside the two month runs.
-- **A whole run, with the checks and the report:** 20 min 6 s to 22 min 7 s for the full history (median of the warm runs 21 min 30 s), and 2 min 53 s and 3 min 7 s for one month. The checks and the report add 5 min 13 s to a full run and 1 min 8 s to a month run.
+- **A whole run, with the checks and the report:** 20 min 6 s to 22 min 7 s for the full history (median of the warm runs 21 min 30 s), and 2 min 49 s to 3 min 7 s for one month. The checks and the report add 5 min 13 s to a full run and 1 min 8 s to a month run.
 - **Peak memory:** 5.92 GiB of the 6 GiB limit, near the end of the first full run (14 December); 5.48 GiB ten minutes into `load_events` on 19 December. CPU: 300 to 400% (all 4 CPUs) for almost all of `load_events`.
 
 ### Final timings, final code (18 and 19 December)
@@ -43,6 +43,11 @@ One month, November 2025:
 - **`20261219T130627Z`:** 8 / 37 / 28 / 55 / 16 / 28, maintenance skipped. **3 min 7 s.**
 - **`20261219T130935Z`:** 6 / 33 / 23 / 52 / 16 / 27. **2 min 53 s.**
 - **`20261219T143628Z`, the month rebuild alone:** 7 / 38 / 23 / 51. **2 min 15 s.** Then **`20261219T143841Z`, `--from-stage reconcile`:** 22 / 30. **1 min 8 s.**
+
+On the final commit, `8443193`, after the last code changes:
+
+- **`20261219T185113Z`, full run:** 6 / 77 / 23 / 826 / 171 / 106 / 21. **20 min 41 s**; the four rebuild stages 932 s.
+- **`20261219T191158Z`, one month:** 6 / 35 / 23 / 47 / 16 / 27. **2 min 49 s**, under 3 minutes for the whole month run.
 
 Every run gave the same counts (5,089,479 order lines, 107,493,310 events, 1,884 corrections applied, 74 promotions), and `reconcile` passed each time. A run of 18 December (`20261218T143847Z`) was killed for running out of memory, because a notebook's Spark session was holding 2.42 GB in the same container; it is left out of the timings and described in `postmortems/2026-12-18-out-of-memory-kill.md`.
 
@@ -76,7 +81,7 @@ Run `20261215T082743Z`, `--month 2025-11`: 6 / 34 / 25 / 74 / 166 / 110 / 13 s, 
 - Afterwards `reconcile` found the full-history counts unchanged (5,310,290 order lines, 107,923,388 events accounted for), so the month was replaced exactly, with nothing doubled or lost elsewhere.
 - The other 5 min 30 s is `reconcile` (166 s) and the promotion report (110 s) on the whole history, and the corrections (25 s). They run in full on purpose: a month's change can move any baseline within 4 weeks of it, and the checks are worth more than the minutes. Limiting `reconcile` to the reprocessed month would bring a month run to about 5 min; meeting 3 min for the whole run would also need the report to rebuild only the promotions within 4 weeks of the month.
 
-Both were then done: a month run now checks only that month's event ids in `reconcile` (every other check still covers the whole history) and rebuilds only the promotions whose hours or baseline hours touch the month (7 for November). The whole month run went from 7 min 19 s to 2 min 53 s and 3 min 7 s (final timings above), and two month runs in a row left `promo_performance` exactly as the full run built it (`postmortems/2026-12-19-drill-3-same-month-twice.md`).
+Both were then done: a month run now checks only that month's event ids in `reconcile` (every other check still covers the whole history) and rebuilds only the promotions whose hours or baseline hours touch the month (7 for November). The whole month run went from 7 min 19 s to 2 min 49 s to 3 min 7 s (final timings above), and two month runs in a row left `promo_performance` exactly as the full run built it (`postmortems/2026-12-19-drill-3-same-month-twice.md`).
 
 ### Evidence from a stopped run
 
@@ -124,9 +129,9 @@ Every stage's time was close to its total task time divided by 4: the 4 CPUs wer
 
 ## Caveats
 
-- The same stage varies between runs with no code change: on the final code, load_order_lines 79 to 148 s and reconcile 148 to 210 s across the six full runs of 18 and 19 December. The likely causes are other programs on the laptop and whether the files were still in memory from the previous run; neither could be fully controlled on a laptop. Any change smaller than that is not measurable with one run.
+- The same stage varies between runs with no code change: load_order_lines 77 to 148 s and reconcile 148 to 210 s across the seven full runs of 18 and 19 December. The likely causes are other programs on the laptop and whether the files were still in memory from the previous run; neither could be fully controlled on a laptop. Any change smaller than that is not measurable with one run.
 - The rebuild meets its target with 3 to 4.5 minutes to spare on a quiet laptop, but not on a busy one: on 18 December the same code took about 23 to 24 minutes for the rebuild and 28 to 30 minutes for a whole run. The targets hold on a machine that is not doing other heavy work.
-- A whole run, with the checks and the report, does not meet 20 minutes (20 min 6 s to 22 min 7 s), and a whole month run is at the edge of 3 minutes (2 min 53 s and 3 min 7 s). The checks are kept in every run on purpose; they are timed separately because they verify the rebuild rather than rebuild anything.
+- A whole run, with the checks and the report, does not meet 20 minutes (20 min 6 s to 22 min 7 s), and a whole month run is at the edge of 3 minutes (2 min 49 s to 3 min 7 s). The checks are kept in every run on purpose; they are timed separately because they verify the rebuild rather than rebuild anything.
 - Peak memory was 5.92 GiB of 6 GiB. Spark spills to disk rather than failing, and `docker stats` also counts recently read files kept in memory, so this overstates what Spark needed; but there is little room for any change that holds more in memory.
 - Pandas and Spark are not answering exactly the same question, and the comparison should not pretend they are. Pandas answers Adwoa's question with her definitions, on raw data, in one script. The Spark pipeline answers it with corrected data and also checks every row, keeps every rejected row and keeps table history. At 2%, Pandas took 33 s; the whole Spark pipeline on the 2% copy took 3 min 47 s, doing far more work. What matters for the decision is the full history: Pandas cannot finish it at all on its machine, and Spark rebuilds it in about 15 minutes (20 to 22 with every check) with three times the memory and twice the CPUs.
 
