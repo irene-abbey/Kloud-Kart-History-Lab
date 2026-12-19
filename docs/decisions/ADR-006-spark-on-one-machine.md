@@ -17,7 +17,7 @@ Does this job need distributed processing at today's volume, and at three times 
 
 ### Size, engine, time and machine
 
-All measured (docs/runtime_report.md):
+All measured (docs/runtime_report.md). The Spark figures are in `docs/evidence/run_log_final.md`; the Pandas figures were read from the terminal on 14 December and not stored:
 
 - **2% of the history, Pandas, 33 s,** 2 CPUs and 2 GB. Finished, with the wrong answer (data_findings.md).
 - **3%, Pandas, killed after 96 s,** 2 CPUs and 2 GB. Out of memory.

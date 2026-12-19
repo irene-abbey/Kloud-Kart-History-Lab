@@ -20,7 +20,6 @@ from pyspark.sql import DataFrame, Window
 from pyspark.sql import functions as F
 
 SOURCE = "orders"
-KNOWN_CHANNELS = ["web", "app", "whatsapp"]
 TEXT_CUSTOMER_ID = r"^C[0-9]{7}$"
 
 COLUMNS = [
@@ -97,7 +96,7 @@ def reject_reason():
         )
         .when(F.col("order_ts").isNull() | ~in_history, "order time missing or outside the history period")
         .when(F.col("status").isNull() | ~F.col("status").isin(schemas.KNOWN_STATUSES), "unknown status")
-        .when(F.col("channel").isNull() | ~F.col("channel").isin(KNOWN_CHANNELS), "unknown channel")
+        .when(F.col("channel").isNull() | ~F.col("channel").isin(schemas.KNOWN_CHANNELS), "unknown channel")
     )
 
 

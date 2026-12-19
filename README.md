@@ -6,18 +6,19 @@ Kloud Kart's analyst Adwoa has a Pandas script that answers "did the promotion w
 
 ## Deliverables
 
-1. **Data diagnosis:** [`docs/data_findings.md`](docs/data_findings.md). 17 problems in the raw exports, ranked by danger to the promotion decision, what looked wrong but isn't, and the row reconciliation. Evidence in [`work/notebooks/explore.ipynb`](work/notebooks/explore.ipynb).
+1. **Data diagnosis:** [`docs/data_findings.md`](docs/data_findings.md). 17 problems in the raw exports (findings 1 to 15 ranked by danger to the promotion decision; 16 and 17 found later and numbered after them), what looked wrong but isn't, and the row reconciliation. Evidence in [`work/notebooks/explore.ipynb`](work/notebooks/explore.ipynb).
 2. **A working pipeline:** [`work/jobs/`](work/jobs). Seven stages run from one script, `run_pipeline.py`. Every raw row ends up either in a curated table or in `rejected_rows` with its reason.
 3. **Decision notes:** [`docs/decisions/`](docs/decisions). Seven ADRs: sale time, pending revenue, baseline and reliability, partitioning, corrections, whether Spark is justified, and the reseller account.
 4. **Measurement report:** [`docs/runtime_report.md`](docs/runtime_report.md). The Pandas baseline against Spark, full rebuild and one-month timings against the targets, peak memory, and each tuning change with its before and after. Rebuilding the curated history takes 15 min 23 s (target 20 minutes) and one month 2 min 15 s (target 3 minutes); a whole run with the checks and the report takes 20 to 22 minutes, and 2 min 53 s to 3 min 7 s for one month.
 5. **Memo to Nana:** [`docs/memo_to_nana.md`](docs/memo_to_nana.md). One page, in her language.
 6. **Improvement beyond the brief:** [`docs/improvement.md`](docs/improvement.md).
+7. **Use of AI:** what was kept, fixed and rejected for each deliverable, at the end of this README (Use of AI).
 
-Operations: [`runbooks/recovery.md`](runbooks/recovery.md) is for whoever is on call: how to start, check, stop and recover a run. It was written before the drills. Three post-mortems are in `postmortems/`: a real full run killed for running out of memory in the middle of `load_events`, which stands in for Drill 1 (a job killed mid-write); Drill 2 (a rollback that went too far); and Drill 3 (the same month reprocessed twice).
+Operations: [`runbooks/recovery.md`](runbooks/recovery.md) is for whoever is on call: how to start, check, stop and recover a run. It was written before the drills. Four post-mortems are in `postmortems/`: a real full run killed for running out of memory in the middle of `load_events`, which stands in for Drill 1 (a job killed mid-write); a run stopped at closing time; Drill 2 (a rollback that went too far); and Drill 3 (the same month reprocessed twice).
 
 ## Folder layout
 
-- `work/jobs/`: the pipeline. Shared code: `settings.py` (paths, table names, history period, the Spark session), `schemas.py` (every source's schema, the schema contract, and the order statuses and event names every stage shares), `tables.py` (the definitions of the tables jobs append to or partly replace, and how rejected rows are stored). One file per stage, plus `run_pipeline.py` and the operations tools `remove_orphan_files.py`, `table_history.py`, `rollback.py` (used by the runbook) `compare_promo.py` (checks that a one-month run left `promo_performance` as the full run built it; Drill 3) and `export_run_log.py` (copies run log rows into `docs/evidence/`).
+- `work/jobs/`: the pipeline. Shared code: `settings.py` (paths, table names, history period, the Spark session), `schemas.py` (every source's schema, the schema contract, and the order statuses and event names every stage shares), `tables.py` (the definitions of the tables jobs append to or partly replace, and how rejected rows are stored). One file per stage, plus `run_pipeline.py` and the operations tools `remove_orphan_files.py`, `table_history.py`, `rollback.py` (used by the runbook), `compare_promo.py` (checks that a one-month run left `promo_performance` as the full run built it; Drill 3) and `export_run_log.py` (writes run log rows to a Markdown file, moved into `docs/evidence/` by hand because `docs/` is not mounted in the container).
 - `tests/`: unit tests of the checks and rules that decide what is kept (run with `pytest`). `.github/workflows/ci.yml` runs the style checks and the tests on every push.
 - `work/notebooks/`: the exploration notebook behind the data findings.
 - `docs/`: the written deliverables: data findings, decision records (`docs/decisions/`), measurement report, memo and improvement.
@@ -46,7 +47,7 @@ Prerequisites: Docker Desktop with WSL2 (Windows) or Docker Engine with Compose 
 1. Copy the settings file and fill it in (PowerShell: `copy`; bash: `cp`): `copy .env.example .env`, then set `COHORT` and a `JUPYTER_TOKEN` of your own. `.env` holds the token and is never committed. Every result in this repository comes from `COHORT=cohort_1`; another cohort gives different data and different counts.
 2. Start the environment: `docker compose up -d`. Check with `docker compose ps`: `spark` must be running.
 3. Generate the full history (20 to 40 minutes, once): `docker compose exec spark bash -c 'python /home/jovyan/tools/generate_history.py --cohort "$COHORT" --out /home/jovyan/data/history'`. For a small copy to practise on, add `--scale 0.02` and use `--out /home/jovyan/data/dev`.
-4. Check the data before the first run: the generator prints its own summary, and for `cohort_1` the first full run's `reconcile` must report `raw_orders` 5,310,290 and `raw_events` 107,923,388. Any other count means a different cohort or an incomplete generation; regenerate before trusting a result.
+4. Check the data before the first run: for `cohort_1` the generator's own summary reports 107,493,893 events; then the first full run's `reconcile` must report `raw_orders` 5,310,290 and `raw_events` 107,923,388. Any other count means a different cohort or an incomplete generation; regenerate before trusting a result.
 
 ## Running it
 
@@ -118,7 +119,3 @@ All tables are in the Iceberg catalog `lake`, namespace `kloudkart`. Counts are 
 - **`rejected_rows`:** one row per raw row left out of a curated table, with `source`, the `reason` and the original row as JSON, 650,896 rows (220,811 order lines, 430,078 events, 7 corrections).
 - **`applied_corrections`:** one row per correction applied by `apply_corrections` (key: `order_id` + `line_no`), with the discount it set; `reconcile` checks the corrections against this list.
 - **`run_log`:** one row per stage per run (key: `run_id` + `stage`), with its status, counts and, if it failed, a short error.
-
-- **Kept:** the pipeline structure, the checks and the documents, after reading each one and checking every figure against a run.
-- **Fixed:** code that failed on the real environment, diagnosed from my run output: a MERGE that Spark could not plan (twice), a snapshot read that this Iceberg version no longer accepts, a restart hint that pointed to the wrong stage (found in Drill 2), and figures in the documents that disagreed with each other.
-- **Rejected:** a write change that made the run slower and left 1,197 small files (runtime report, tuning step 1), and wording in the findings and memo that claimed more than the data shows.

@@ -125,7 +125,8 @@ def curated_values(rows: DataFrame) -> DataFrame:
         .withColumn(
             "curated_price",
             F.coalesce(
-                F.round("price_ghs", 2).cast(schemas.MONEY),
+                # Decimal before rounding: a double such as 2.675 is stored just below it.
+                F.round(F.col("price_ghs").cast("decimal(18, 4)"), 2).cast(schemas.MONEY),
                 (F.col("price_pesewas").cast("decimal(18, 0)") / PESEWAS_PER_CEDI).cast(schemas.MONEY),
             ),
         )
@@ -161,14 +162,34 @@ def count_raw(rows: DataFrame, month: str | None = None) -> int:
     )
     raw_counts = rows.agg(
         F.count("*").alias("raw"),
-        F.sum(F.when(F.col("event_ts").isNotNull() & outside_window, 1).otherwise(0)).alias("outside_lag"),
+        F.sum(F.when(F.col("event_ts").isNotNull() & outside_window, 1).otherwise(0)).alias("outside_window"),
     ).first()
-    if raw_counts["outside_lag"]:
+    if raw_counts["outside_window"]:
         raise ValueError(
-            f"{raw_counts['outside_lag']} events arrived in a folder outside their month's reading window. "
+            f"{raw_counts['outside_window']} events arrived in a folder outside their month's reading window. "
             "A one-month rerun would miss them. Raise MAX_FOLDER_LAG_DAYS in settings.py and rerun."
         )
     return raw_counts["raw"]
+
+
+def keep_first_delivery(passed: DataFrame, repeated_ids: DataFrame):
+    """Split events that passed the checks into (kept, superseded) (finding 3).
+
+    Only events whose id is in repeated_ids go through the window; the rest are kept as
+    they are. Of each repeated event, the first delivery is kept: the earliest folder, then
+    the file name. Every later copy is superseded, with the reason.
+    """
+    flagged = passed.join(F.broadcast(repeated_ids), "event_id", "left")
+    single = flagged.filter(F.col("repeated").isNull())
+    first_delivery = Window.partitionBy("event_id").orderBy("folder_date", "source_file")
+    ranked = flagged.filter(F.col("repeated")).withColumn("delivery", F.row_number().over(first_delivery))
+    kept = single.unionByName(ranked.filter(F.col("delivery") == 1).drop("delivery")).drop("repeated")
+    superseded = (
+        ranked.filter(F.col("delivery") > 1)
+        .drop("delivery", "repeated")
+        .withColumn("reason", F.lit("repeated copy of an event already kept (same event_id)"))
+    )
+    return kept, superseded
 
 
 def build(spark, base: str, month: str | None = None):
@@ -195,15 +216,7 @@ def build(spark, base: str, month: str | None = None):
     checked = curated_values(rows).withColumn("reason", reject_reason())
     passed = checked.filter(F.col("reason").isNull())
     failed = checked.filter(F.col("reason").isNotNull())
-    flagged = passed.join(F.broadcast(repeated_ids), "event_id", "left")
-    single = flagged.filter(F.col("repeated").isNull())
-    # Keep the first delivery of each repeated event: the earliest folder, then the file name.
-    first_delivery = Window.partitionBy("event_id").orderBy("folder_date", "source_file")
-    ranked = flagged.filter(F.col("repeated")).withColumn("delivery", F.row_number().over(first_delivery))
-    kept = single.unionByName(ranked.filter(F.col("delivery") == 1).drop("delivery"))
-    superseded = ranked.filter(F.col("delivery") > 1).withColumn(
-        "reason", F.lit("repeated copy of an event already kept (same event_id)")
-    )
+    kept, superseded = keep_first_delivery(passed, repeated_ids)
 
     clean = kept.select(
         "event_id",

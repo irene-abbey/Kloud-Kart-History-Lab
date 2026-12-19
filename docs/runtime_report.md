@@ -20,7 +20,7 @@ Each Spark run is identified by its `run_id` (its start time in UTC), so every f
 
 ## Results
 
-- **Full rebuild of the curated history: met.** 15 min 23 s in the timed rebuild (run `20261219T141547Z`). The same four stages took about 15 min 40 s to 16 min 50 s inside the four full runs of 19 December (stage times plus about 20 s of start-up). The one miss was a run on a busy afternoon, about 23 min 50 s (see the final timings below).
+- **Full rebuild of the curated history: met.** 15 min 23 s in the timed rebuild (run `20261219T141547Z`). The same four stages took about 15 min 40 s to 16 min 50 s inside the four full runs of 19 December (stage times plus about 20 s of start-up). The two misses were both on the busy afternoon of 18 December, about 23 min 50 s and 23 min (see the final timings below).
 - **One month reprocessed: met.** 2 min 15 s in the timed month rebuild (`20261219T143628Z`); about 2 min 10 s and 2 min 25 s inside the two month runs.
 - **A whole run, with the checks and the report:** 20 min 6 s to 22 min 7 s for the full history (median of the warm runs 21 min 30 s), and 2 min 53 s and 3 min 7 s for one month. The checks and the report add 5 min 13 s to a full run and 1 min 8 s to a month run.
 - **Peak memory:** 5.92 GiB of the 6 GiB limit, near the end of the first full run (14 December); 5.48 GiB ten minutes into `load_events` on 19 December. CPU: 300 to 400% (all 4 CPUs) for almost all of `load_events`.
@@ -30,6 +30,8 @@ Each Spark run is identified by its `run_id` (its start time in UTC), so every f
 Stage times in seconds: load_reference / load_order_lines / apply_corrections / load_events / reconcile / build_promo_performance / maintain_tables, then the wall-clock time.
 
 - **`20261218T152542Z`, cold, after Docker Desktop restarted on a working afternoon:** 9 / 125 / 33 / 1,240 / 210 / 150 / 20. **30 min 6 s.** Every stage was about 1.5 times slower than on 19 December, so the machine, not the code, set this time.
+- **`20261218T155658Z`, warm, straight after, the same afternoon:** 10 / 148 / 34 / 1,168 / 199 / 99 / 14. **About 28 minutes** from its stage times (its wall-clock time was not captured). Slower than every run of 19 December for the same reason.
+- **`20261218T162515Z`, stopped at closing time:** load_reference 6, load_order_lines 108, then stopped with Ctrl+C during `apply_corrections`. The run log has no row for the stop, because the same Ctrl+C also stopped Spark, which writing the row needs; the lock was released (no lock file the next morning) and no files were left behind. Not a timing; described in `postmortems/2026-12-18-stopped-at-closing-time.md`.
 - **`20261219T114127Z`, cold, first run after the laptop started:** 11 / 94 / 24 / 788 / 152 / 103 / 13. **20 min 6 s.**
 - **`20261219T120130Z`, warm:** 7 / 113 / 26 / 841 / 172 / 97 / 14. **21 min 30 s.**
 - **`20261219T122300Z`, warm:** 6 / 79 / 25 / 854 / 208 / 116 / 20. **22 min 7 s.**
@@ -117,13 +119,13 @@ Every stage's time was close to its total task time divided by 4: the 4 CPUs wer
 
 - Whole run, all seven stages: 22 min 47 s before and 20 min 18 s after, one run each. That is a single-run comparison: with the run-to-run variation in Caveats, it shows the direction of the change and the stage it came from (`load_events`), not an exact saving. The final timings above give the range on the final code.
 - `load_events`: 945 s before, 842 to 845 s after.
-- `reconcile`: 207 s before, 140 s after.
+- `reconcile`: 207 s before, 140 s after, one run each; on the final code it took 148 to 210 s (final timings above).
 - One month's loads: 1 min 48 s after (not measured before tuning on the full history; on the 2% dev copy, 40 s before and 12 s after).
 
 ## Caveats
 
-- The same stage varies by up to 40 s between runs with no code change (load_order_lines 73 to 102 s, reconcile 140 to 220 s). The likely causes are other programs on the laptop and whether the files were still in memory from the previous run; neither could be fully controlled on a laptop. Any change smaller than that is not measurable with one run.
-- The rebuild meets its target with 3 to 4.5 minutes to spare on a quiet laptop, but not on a busy one: on 18 December the same code took about 23 min 50 s for the rebuild and 30 min for a whole run. The targets hold on a machine that is not doing other heavy work.
+- The same stage varies between runs with no code change: on the final code, load_order_lines 79 to 148 s and reconcile 148 to 210 s across the six full runs of 18 and 19 December. The likely causes are other programs on the laptop and whether the files were still in memory from the previous run; neither could be fully controlled on a laptop. Any change smaller than that is not measurable with one run.
+- The rebuild meets its target with 3 to 4.5 minutes to spare on a quiet laptop, but not on a busy one: on 18 December the same code took about 23 to 24 minutes for the rebuild and 28 to 30 minutes for a whole run. The targets hold on a machine that is not doing other heavy work.
 - A whole run, with the checks and the report, does not meet 20 minutes (20 min 6 s to 22 min 7 s), and a whole month run is at the edge of 3 minutes (2 min 53 s and 3 min 7 s). The checks are kept in every run on purpose; they are timed separately because they verify the rebuild rather than rebuild anything.
 - Peak memory was 5.92 GiB of 6 GiB. Spark spills to disk rather than failing, and `docker stats` also counts recently read files kept in memory, so this overstates what Spark needed; but there is little room for any change that holds more in memory.
 - Pandas and Spark are not answering exactly the same question, and the comparison should not pretend they are. Pandas answers Adwoa's question with her definitions, on raw data, in one script. The Spark pipeline answers it with corrected data and also checks every row, keeps every rejected row and keeps table history. At 2%, Pandas took 33 s; the whole Spark pipeline on the 2% copy took 3 min 47 s, doing far more work. What matters for the decision is the full history: Pandas cannot finish it at all on its machine, and Spark rebuilds it in about 15 minutes (20 to 22 with every check) with three times the memory and twice the CPUs.

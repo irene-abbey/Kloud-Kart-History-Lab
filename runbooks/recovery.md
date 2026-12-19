@@ -60,7 +60,7 @@ The prompt must end in `~/work/jobs$`. Then one of:
 - **Rebuild the curated tables only, without the checks and the report:** `spark-submit run_pipeline.py --dataset history --to-stage load_events`, then `--from-stage reconcile` to check them and build the report. Used to time the rebuild on its own; a normal run does both.
 - **Practice on the small copy:** `KK_NAMESPACE=lake.kloudkart_dev spark-submit run_pipeline.py --dataset dev`. The dev copy writes to its own tables in `lake.kloudkart_dev`, so a practice run never touches the history tables Adwoa queries. The pipeline refuses to run `dev` without that setting, and `history` with it.
 
-How long a healthy run takes, measured on 18 and 19 December 2026 (every run is in `docs/runtime_report.md`):
+How long a healthy run takes, measured on 18 and 19 December 2026 (the timed runs are in `docs/runtime_report.md`, and every history run's stage times in `docs/evidence/run_log_final.md`):
 
 - **Whole history, all stages:** 20 to 22 minutes on a quiet laptop; one run on a busy afternoon took 30 minutes. Per stage: `load_reference` 10 s, `load_order_lines` 1 min 20 s to 2 min, `apply_corrections` 25 s, `load_events` 13 to 14 min, `reconcile` 2 min 30 s to 3 min 30 s, `build_promo_performance` 1 min 40 s to 2 min, `maintain_tables` 15 s.
 - **One month (`--month`):** `load_order_lines` 33 to 38 s and `load_events` 51 to 55 s. `reconcile` checks that month's event ids (every other check still covers whole tables), the report rebuilds only the promotions whose hours or baseline hours touch the month, and `maintain_tables` is skipped (logged as `skipped (month run)`); the next full run does it. Measured time for the whole month run: 2 min 53 s and 3 min 7 s (19 December).
@@ -99,7 +99,7 @@ On the full history generated for `COHORT=cohort_1`, a correct run gives: order 
 
 ## 6. Stop a run safely
 
-- In the terminal running it, press **Ctrl+C once** and wait for the prompt.
+- In the terminal running it, press **Ctrl+C once** and wait for the prompt. If a run stops after `load_order_lines` and before `apply_corrections` has finished, `order_lines` holds the exported discounts without Finance's corrections: rerun from `load_order_lines` before anyone uses the tables (`postmortems/2026-12-18-stopped-at-closing-time.md`).
 - If it does not stop within a minute, from PowerShell: `docker compose exec spark pkill -f run_pipeline.py` (a plain kill: the runner turns it into a normal exit and removes its lock)
 - Then check nothing is still running: `docker compose exec spark pgrep -af run_pipeline.py` prints nothing. (Search for `run_pipeline.py`, not `spark-submit`: once started, the Java process no longer has `spark-submit` in its name, so that search finds nothing even while a run is going.)
 
@@ -125,7 +125,7 @@ spark-submit table_history.py order_lines
 
    Compare the last `made_current_at` with the time the failed run started (its `run_id` is its start time in UTC). If the last commit is older than the run, the stopped write never committed: nobody could have seen a half-written result, and the table is as it was before the run. If there is a commit during the run, that stage finished its write before it stopped.
 4. **Restart from the failed stage:** `spark-submit run_pipeline.py --dataset history --from-stage <stage>`. Every stage replaces what it wrote, so rerunning a stage whose write did finish is also safe. Then check the run as in section 4. `reconcile` must pass.
-5. **Clean up what the stopped run left on disk.** Only when no run is in progress (section 6). `--delete` refuses while the run lock exists; after a killed run, remove the lock first, as section 6 says. First list, then delete:
+5. **Clean up what the stopped run left on disk.** Only when no run is in progress (section 6), and no notebook is writing to the lake: the run lock guards against pipeline runs only, so shut down any notebook kernel first. `--delete` refuses while the run lock exists; after a killed run, remove the lock first, as section 6 says. First list, then delete:
 
 ```
 spark-submit remove_orphan_files.py --table events

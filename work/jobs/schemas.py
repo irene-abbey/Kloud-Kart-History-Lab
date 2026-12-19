@@ -30,6 +30,7 @@ MONEY = DecimalType(12, 2)
 DELIVERED = "delivered"
 PENDING = "pending"
 KNOWN_STATUSES = [DELIVERED, PENDING, "cancelled", "returned"]
+KNOWN_CHANNELS = ["web", "app", "whatsapp"]
 # Raw event name on either platform -> curated name (finding 2). The only place names are mapped.
 EVENT_TYPE_NAMES = {
     "page_view": "view",

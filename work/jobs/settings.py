@@ -50,8 +50,9 @@ HISTORY_END = "2026-10-01"
 
 # The most days between an event's own date and the folder it was delivered in.
 # Old platform folders are monthly and hold events from up to a few days before
-# their month; new platform folders are daily and hold events up to 6 days old on
-# the dev sample (re-sent batches, data_findings.md, finding 3). A one-month
+# their month; new platform folders are daily, and the latest delivery in the full
+# history is 6 days (events of 10 February 2026 re-sent in the 16 February folder,
+# data_findings.md, finding 3). The full load found no event outside this limit. A one-month
 # rerun reads folders up to this many days after the month ends. The full load
 # checks every event against this limit and stops if one is later.
 MAX_FOLDER_LAG_DAYS = 7

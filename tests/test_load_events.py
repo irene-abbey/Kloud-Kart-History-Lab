@@ -1,6 +1,6 @@
-"""Event values are made the same on both platforms, and bad events are rejected with a reason (findings 2, 8, 10, 14)."""
+"""Event values are made the same on both platforms, bad events are rejected with a reason, and repeats are kept once (findings 2, 3, 8, 10, 14)."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import load_events
@@ -55,3 +55,24 @@ def test_bad_events_are_rejected_with_their_own_reason(spark):
         "price missing on a non-search event, or negative",
         None,
     ]
+
+
+def test_the_first_delivery_of_a_repeated_event_is_kept_and_later_copies_are_superseded(spark):
+    rows = [
+        ("e1", date(2026, 2, 16), "part-00001-resend.parquet", "2026-02"),  # re-sent copy
+        ("e1", date(2026, 2, 10), "part-00007.parquet", "2026-02"),  # first delivery
+        ("e1", date(2026, 2, 16), "part-00000-resend.parquet", "2026-02"),  # another re-sent copy
+        ("e2", date(2026, 2, 11), "part-00003.parquet", "2026-02"),  # never repeated
+    ]
+    passed = spark.createDataFrame(rows, "event_id string, folder_date date, source_file string, record_month string")
+    repeated = spark.createDataFrame([("e1", True)], "event_id string, repeated boolean")
+    kept, superseded = load_events.keep_first_delivery(passed, repeated)
+    assert sorted((r["event_id"], r["source_file"]) for r in kept.collect()) == [
+        ("e1", "part-00007.parquet"),
+        ("e2", "part-00003.parquet"),
+    ]
+    assert sorted(r["source_file"] for r in superseded.collect()) == [
+        "part-00000-resend.parquet",
+        "part-00001-resend.parquet",
+    ]
+    assert {r["reason"] for r in superseded.collect()} == {"repeated copy of an event already kept (same event_id)"}

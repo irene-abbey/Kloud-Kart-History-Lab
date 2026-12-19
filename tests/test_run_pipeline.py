@@ -15,9 +15,23 @@ def test_to_stage_stops_after_the_named_stage_and_runs_none_after_it():
     assert "reconcile" not in chosen
 
 
-def test_a_plain_kill_becomes_a_normal_exit_so_the_lock_is_released():
+def test_a_plain_kill_during_a_run_still_releases_the_lock(tmp_path, monkeypatch):
+    import settings
+    import tables
+
+    lock = tmp_path / "pipeline.lock"
+    monkeypatch.setattr(settings, "RUN_LOCK", str(lock))
+    monkeypatch.setattr(settings, "NAMESPACE", settings.HISTORY_NAMESPACE)
+    monkeypatch.setattr(tables, "ensure_tables", lambda spark: None)
+
+    def killed_mid_run(*args):
+        assert lock.exists()  # the run holds the lock while its stages run
+        run_pipeline.stop_on_sigterm(15, None)  # what a plain pkill (SIGTERM) does
+
+    monkeypatch.setattr(run_pipeline, "run_stages", killed_mid_run)
     with pytest.raises(SystemExit):
-        run_pipeline.stop_on_sigterm(15, None)
+        run_pipeline.run(None, "history")
+    assert not lock.exists()
 
 
 def test_from_stage_after_to_stage_is_refused():

@@ -144,9 +144,15 @@ def run_stages(spark, run_id: str, dataset: str, month: str | None, first: int, 
 
         try:
             counts = job(spark, dataset, month) if month and in_month_run == "month" else job(spark, dataset)
-        except KeyboardInterrupt:
-            # Ctrl+C: record where the run stopped before stopping, so run_log shows it.
-            log_stage(spark, run_id, stage_no, stage, dataset, month, "stopped (Ctrl+C)", now, datetime.now(UTC))
+        except (KeyboardInterrupt, SystemExit) as stop:
+            # Ctrl+C, or a plain kill turned into SystemExit: record where the run stopped, so
+            # run_log shows it. If the same Ctrl+C also stopped Spark, the row cannot be written;
+            # the lock is still released by run()'s finally block.
+            how = "Ctrl+C" if isinstance(stop, KeyboardInterrupt) else "killed"
+            try:
+                log_stage(spark, run_id, stage_no, stage, dataset, month, f"stopped ({how})", now, datetime.now(UTC))
+            except Exception:  # noqa: BLE001 - Spark may already be gone; stopping matters more than the row
+                print("Could not write the stop to run_log: Spark had already stopped.")
             print(f"Stopped during {stage}. Restart with --from-stage {stage} (runbooks/recovery.md, section 7).")
             raise
         except Exception as error:  # noqa: BLE001 - any failure must stop the run and be logged, whatever its type
