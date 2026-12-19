@@ -121,11 +121,21 @@ def run(
         settings.release_run_lock()
 
 
-def record_stop_without_spark(run_id: str, stage: str, dataset: str, month: str | None, how: str, when) -> None:
-    """Add one line for a stop that run_log could not take, because Spark had already stopped."""
+def record_stop_without_spark(
+    run_id: str, stage: str, dataset: str, month: str | None, how: str, when: datetime
+) -> None:
+    """Add one line for a stop that run_log could not take, because Spark had already stopped.
+
+    If the file cannot be written either, the line is printed instead, so the stop itself
+    (Ctrl+C or a kill) is never replaced by a file error.
+    """
     line = f"{when:%Y-%m-%d %H:%M:%S} UTC run {run_id} ({dataset}, {month or 'all months'}): stopped ({how}) in {stage}"
-    with open(settings.STOPPED_RUNS_FILE, "a", encoding="utf-8") as handle:
-        handle.write(line + "\n")
+    try:
+        with open(settings.STOPPED_RUNS_FILE, "a", encoding="utf-8") as handle:
+            handle.write(line + "\n")
+    except OSError as error:
+        print(f"Could not write to {settings.STOPPED_RUNS_FILE} ({error}). The stop was: {line}")
+        return
     print(f"Spark had already stopped, so the stop was written to {settings.STOPPED_RUNS_FILE}, not run_log.")
 
 

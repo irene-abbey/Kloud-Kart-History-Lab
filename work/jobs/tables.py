@@ -112,10 +112,13 @@ def rejected_rows(*parts: DataFrame, reason_column: str = "reason") -> DataFrame
     columns are dropped. Used by every load stage, so the rejected-row columns are
     defined here only.
     """
-    shaped = [
-        part.select(*[F.col(reason_column if name == "reason" else name).alias(name) for name in REJECTED_COLUMNS])
-        for part in parts
-    ]
+    shaped = []
+    for part in parts:
+        if reason_column != "reason":
+            # A source column may also be called reason (Finance's corrections have one);
+            # drop it so the reject reason takes its name.
+            part = part.drop("reason").withColumnRenamed(reason_column, "reason")
+        shaped.append(part.select(*REJECTED_COLUMNS))
     combined = shaped[0]
     for part in shaped[1:]:
         combined = combined.unionByName(part)

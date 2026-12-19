@@ -72,3 +72,22 @@ def test_a_stop_after_spark_has_gone_is_written_to_the_stopped_runs_file(tmp_pat
         run_pipeline.run_stages(None, "20261219T000000Z", "history", None, 0, 0)
     line = stopped_file.read_text()
     assert "run 20261219T000000Z" in line and "stopped (Ctrl+C) in only_stage" in line
+
+
+def test_a_stop_is_still_raised_when_the_stopped_runs_file_cannot_be_written(tmp_path, monkeypatch, capsys):
+    import settings
+
+    monkeypatch.setattr(settings, "STOPPED_RUNS_FILE", str(tmp_path / "no_such_folder" / "stopped_runs.log"))
+
+    def spark_gone(*args, **kwargs):
+        raise RuntimeError("Spark has stopped")
+
+    def ctrl_c(*args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(run_pipeline, "log_stage", spark_gone)
+    monkeypatch.setattr(run_pipeline, "STAGES", [("only_stage", ctrl_c, "full")])
+    monkeypatch.setattr(run_pipeline, "STAGE_NAMES", ["only_stage"])
+    with pytest.raises(KeyboardInterrupt):
+        run_pipeline.run_stages(None, "20261219T000000Z", "history", None, 0, 0)
+    assert "stopped (Ctrl+C) in only_stage" in capsys.readouterr().out
