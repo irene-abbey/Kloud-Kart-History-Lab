@@ -9,7 +9,7 @@ import settings
 import tables
 
 
-class FakeRows:
+class RecordedRows:
     def __init__(self, rows):
         self.rows = rows
 
@@ -17,12 +17,12 @@ class FakeRows:
         return self.rows
 
 
-class FakeTable:
+class RecordedTable:
     def __init__(self, columns):
         self.columns = columns
 
 
-class FakeSpark:
+class RecordingSpark:
     """Just enough of a Spark session to see which ALTER statements evolve_tables sends."""
 
     def __init__(self, order_line_columns, event_partitioning):
@@ -31,11 +31,11 @@ class FakeSpark:
         self.statements = []
 
     def table(self, name):
-        return FakeTable(self.order_line_columns)
+        return RecordedTable(self.order_line_columns)
 
     def sql(self, statement):
         if statement.startswith("DESCRIBE TABLE"):
-            return FakeRows(
+            return RecordedRows(
                 [
                     {"col_name": "event_ts", "data_type": "timestamp"},
                     {"col_name": "Part 0", "data_type": self.event_partitioning},
@@ -46,11 +46,11 @@ class FakeSpark:
             self.order_line_columns = self.order_line_columns + ["correction_reason"]
         if "REPLACE PARTITION FIELD" in statement:
             self.event_partitioning = "days(event_ts)"
-        return FakeRows([])
+        return RecordedRows([])
 
 
 def test_evolve_tables_changes_old_tables_once_and_then_nothing():
-    spark = FakeSpark(["order_id", "line_no", "discount_ghs"], "months(event_ts)")
+    spark = RecordingSpark(["order_id", "line_no", "discount_ghs"], "months(event_ts)")
     tables.evolve_tables(spark)
     assert len(spark.statements) == 2
     assert "ADD COLUMN correction_reason" in spark.statements[0]
@@ -60,7 +60,7 @@ def test_evolve_tables_changes_old_tables_once_and_then_nothing():
 
 
 def test_partition_fields_reads_the_partition_lines_only():
-    spark = FakeSpark([], "days(event_ts)")
+    spark = RecordingSpark([], "days(event_ts)")
     assert tables.partition_fields(spark, settings.EVENTS_TABLE) == ["days(event_ts)"]
 
 

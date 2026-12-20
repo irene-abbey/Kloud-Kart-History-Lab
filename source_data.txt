@@ -1,0 +1,10 @@
+# The source data every result in this repository was built from.
+# Read by people, not by code: compare it with your own .env and generate_history.py run.
+cohort=cohort_1
+generator=generate_history.py, as supplied with the lab (unchanged)
+generator_seed=13411085375173182177   # seed_for("cohort_1") in generate_history.py: sha256 of "kloudkart-history::cohort_1", first 8 bytes
+full_history=--out /home/jovyan/data/history (no --scale)
+practice_copy=--scale 0.02 --out /home/jovyan/data/dev
+raw_order_lines=5310290
+raw_events=107923388
+raw_corrections=1891

@@ -3,6 +3,8 @@ after Spark has gone leaves behind (the lock released, the stop recorded)."""
 
 import pytest
 import run_pipeline
+import settings
+import tables
 
 RUN = run_pipeline.RunContext("20261219T000000Z", "history", None)
 
@@ -19,8 +21,6 @@ def test_to_stage_stops_after_the_named_stage_and_runs_none_after_it():
 
 
 def test_a_plain_kill_during_a_run_still_releases_the_lock(tmp_path, monkeypatch):
-    import settings
-    import tables
 
     lock = tmp_path / "pipeline.lock"
     monkeypatch.setattr(settings, "RUN_LOCK", str(lock))
