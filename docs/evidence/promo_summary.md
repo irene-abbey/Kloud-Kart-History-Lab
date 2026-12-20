@@ -12,5 +12,5 @@ Times the usual orders: the promotion's orders against an average baseline week'
 
 ## Unreliable results
 
-- **FS2410A** (Fashion): 1692 orders against None in an average baseline week; fewer than 2 usable baseline weeks
+- **FS2410A** (Fashion): 1692 orders against no baseline week; fewer than 2 usable baseline weeks
 - **FS2410B** (Groceries): 1689 orders against 92.0 in an average baseline week; fewer than 2 usable baseline weeks

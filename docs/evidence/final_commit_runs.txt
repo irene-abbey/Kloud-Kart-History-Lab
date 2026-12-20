@@ -1,0 +1,20 @@
+Run 20261220T202019Z: dataset history, all months, stages load_reference, load_order_lines, apply_corrections, load_events, reconcile, build_promo_performance, maintain_tables
+Stage load_reference succeeded in 7s: {'products': 1200, 'promotions': 74}
+Stage load_order_lines succeeded in 126s: {'raw': 5310290, 'loaded': 5089479, 'rejected': 220811}
+Stage apply_corrections succeeded in 29s: {'raw': 1891, 'applied': 1884, 'rejected': 7}
+Stage load_events succeeded in 794s: {'raw': 107923388, 'loaded': 107493310, 'rejected': 430078}
+Stage reconcile succeeded in 103s: {'raw_orders': 5310290, 'raw_events': 107923388, 'order_lines_plus_rejected': 5310290, 'events_plus_rejected': 107923388, 'raw_corrections': 1891, 'corrections_applied_plus_rejected': 1891, 'applied_corrections_not_in_order_lines': 0, 'corrected_lines_not_in_applied': 0, 'repeated_order_line_keys': 0, 'repeated_event_ids': 0, 'order_lines_unknown_product': 0, 'order_lines_unknown_promo_code': 0, 'promo_lines_zero_discount': 0, 'purchases_without_order': 0, 'orders_without_purchase': 0, 'reseller_order_lines': 35637}
+Stage build_promo_performance succeeded in 90s: {'promotions': 74, 'reliable': 72, 'unreliable': 2}
+Stage maintain_tables succeeded in 17s: {'files_before': 857, 'files_after': 765, 'snapshots_before': 714, 'snapshots_after': 723, 'manifest_lists_deleted': 0}
+Run 20261220T202019Z finished: every stage succeeded.
+wall clock 1181.386 s
+Run 20261220T204002Z: dataset history, month 2025-11, stages load_reference, load_order_lines, apply_corrections, load_events, reconcile, build_promo_performance, maintain_tables
+Stage load_reference succeeded in 8s: {'products': 1200, 'promotions': 74}
+Stage load_order_lines succeeded in 44s: {'raw': 441589, 'loaded': 220838, 'rejected': 220751}
+Stage apply_corrections succeeded in 37s: {'raw': 1891, 'applied': 1884, 'rejected': 7}
+Stage load_events succeeded in 57s: {'raw': 4670547, 'loaded': 4670547, 'rejected': 0}
+Stage reconcile succeeded in 17s: {'raw_orders': 5310290, 'raw_events': 107923388, 'order_lines_plus_rejected': 5310290, 'events_plus_rejected': 107923388, 'raw_corrections': 1891, 'corrections_applied_plus_rejected': 1891, 'applied_corrections_not_in_order_lines': 0, 'corrected_lines_not_in_applied': 0, 'repeated_order_line_keys': 0, 'repeated_event_ids': 0, 'order_lines_unknown_product': 0, 'order_lines_unknown_promo_code': 0, 'promo_lines_zero_discount': 0}
+Stage build_promo_performance succeeded in 24s: {'promotions_rebuilt': 7, 'reliable': 7, 'unreliable': 0}
+Stage maintain_tables skipped: not part of a one-month run.
+Run 20261220T204002Z finished: every stage succeeded.
+wall clock 203.065 s

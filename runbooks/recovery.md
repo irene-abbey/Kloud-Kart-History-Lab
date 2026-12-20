@@ -62,7 +62,7 @@ The prompt must end in `~/work/jobs$`. Then one of:
 
 How long a healthy run takes, measured on the final code on 20 December 2026, with earlier runs for the busy-laptop case (`docs/runtime_report.md`; every run's stage times in `docs/evidence/run_log_final.md` and `run_log_final_code.md`):
 
-- **Whole history, all stages:** about 21 minutes on a quiet laptop (20 min 55 s to 21 min 47 s); two runs on a busy afternoon took about 28 and 30 minutes. Per stage: `load_reference` 10 s, `load_order_lines` 1 min 30 s to 1 min 35 s (up to 2 min 30 s on a busy laptop), `apply_corrections` 25 s, `load_events` 14 min 20 s to 15 min 10 s, `reconcile` 1 min 50 s to 2 min, `build_promo_performance` 2 min, `maintain_tables` 20 s.
+- **Whole history, all stages:** about 20 to 22 minutes on a quiet laptop (19 min 41 s to 21 min 47 s on 20 December); two runs on a busy afternoon took about 28 and 30 minutes. Per stage: `load_reference` 10 s, `load_order_lines` 1 min 30 s to 1 min 35 s (up to 2 min 30 s on a busy laptop), `apply_corrections` 25 s, `load_events` 14 min 20 s to 15 min 10 s, `reconcile` 1 min 50 s to 2 min, `build_promo_performance` 2 min, `maintain_tables` 20 s.
 - **One month (`--month`):** `load_order_lines` 34 to 36 s and `load_events` 48 to 59 s. `reconcile` checks that month's event ids (every other check still covers whole tables), the report rebuilds only the promotions whose hours or baseline hours touch the month, and `maintain_tables` is skipped (logged as `skipped (month run)`); the next full run does it. Measured time for the whole month run: 2 min 53 s to 3 min 4 s.
 - **Dev copy, all stages:** about 4 minutes.
 

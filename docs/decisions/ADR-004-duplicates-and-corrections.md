@@ -35,6 +35,11 @@ Without the corrections, FS2603A's revenue is overstated by the missing discount
 3. The rest are applied with one `MERGE INTO order_lines ... WHEN MATCHED THEN UPDATE SET discount_ghs = ..., correction_reason = ...`. Since Finance's mid-lab request, every corrected line carries Finance's reason in `correction_reason`; every other line leaves it empty. The column was added to the existing table with `ALTER TABLE ... ADD COLUMN` (`tables.evolve_tables`), which rewrites no data.
 4. The job checks that every applied correction now shows in `order_lines` with its discount and its reason, and `reconcile` checks that no line carries a reason without a correction behind it.
 
+**Values that change meaning but keep their schema** (Drill 2's quiet case) stop the load stage before it writes, with two limits set in `settings.py`:
+
+- **Unknown values: 0 rows.** A status, channel or event type not listed in `schemas.py` means the source has added one; the history has none, so the first one stops the run (`tables.stop_on_unknown_values`).
+- **Prices out of range: 1% of order lines, at 10 times.** A line priced more than 10 times above or below its product's list price, or discounted by more than its value, looks like a change of unit or meaning (pesewas for cedis, a percentage for an amount). Every line in the history is at its list price or free, so 1% leaves room for a few odd lines while a real change, which would affect nearly every line, stops the run (`load_order_lines.stop_on_prices_out_of_range`). Checked on the full history on the final commit (README, Tested on).
+
 The values before the correction stay readable through the table's history (`VERSION AS OF`) for 30 days. `corrections_before_after.py` shows them: for FS2603A, the discount on its 1,884 corrected lines went from 0.00 to GHS 347,582.51, and its delivered revenue net of discount from GHS 1,228,485.46 to GHS 921,359.65 (`docs/evidence/corrections_before_after.txt`).
 
 ## Alternatives considered
@@ -51,6 +56,7 @@ The values before the correction stay readable through the table's history (`VER
 - `order_lines` holds Finance's discounts; FS2603A's revenue is net of its real discounts.
 - Rerunning gives the same result: the MERGE sets a value, it never adds to one. After a one-month reload of order lines, this stage puts the corrections back.
 - Costs: the original discount is only readable for as long as table history is kept (30 days, `maintain_tables.py`). The 5 refunds are not applied anywhere; they are listed for Finance.
+- **If the limits are wrong:** a genuine change, such as a new status added on purpose or a price rise of more than ten times, stops the load until someone adds the value to `schemas.py` or raises the limit; until then the tables keep their last good version and the report is a day old. Limits set too loose would let up to 1% of lines in another unit through, which `reconcile` would not catch.
 - **If this is wrong** (Finance meant the copies to be applied twice, or a refund to reduce revenue), FS2603A's revenue is off by the amount of those few rows. Every refused correction is in `rejected_rows` with its reason, so the effect can be measured and changed without guessing.
 
 ## What this survives

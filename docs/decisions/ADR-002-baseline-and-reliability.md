@@ -20,7 +20,7 @@ Three things can make a comparison wrong:
 
 - **Baseline:** the same hours, on the same weekday, in each of the 4 weeks before the promotion, for the same category (the whole store for Black Friday). The baseline is the average of the usable weeks.
 - **A baseline week is left out** if any of its hours is before the history starts (1 October 2024), on 12 or 13 July 2025, or inside another promotion covering the same products.
-- **Lift** = promotion ÷ average baseline week − 1, for views, orders and revenue.
+- **Lift** = promotion ÷ average baseline week − 1, for each step of the funnel: views, cart adds, purchases, orders and revenue.
 - **Reliable** is false, with the reason written in `reliability_note`, when fewer than 2 baseline weeks are usable, or the promotion or an average baseline week has fewer than 30 orders.
 
 ## Alternatives considered

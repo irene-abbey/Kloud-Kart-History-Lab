@@ -25,6 +25,11 @@ def times_usual() -> F.Column:
     return F.col("orders") / F.col("baseline_orders")
 
 
+def baseline_text(baseline_orders) -> str:
+    """An average baseline week's orders in words, or that there is no baseline."""
+    return "no baseline week" if baseline_orders is None else f"{baseline_orders} in an average baseline week"
+
+
 def summary_lines(performance) -> list:
     """The summary as markdown lines, one per category, then the totals and the unreliable promotions."""
     reliable = performance.filter(F.col("reliable"))
@@ -69,7 +74,7 @@ def summary_lines(performance) -> list:
     for row in performance.filter(~F.col("reliable")).orderBy("starts_at").collect():
         lines.append(
             f"- **{row['promo_code']}** ({row['category']}): {row['orders']} orders against "
-            f"{row['baseline_orders']} in an average baseline week; {row['reliability_note']}"
+            f"{baseline_text(row['baseline_orders'])}; {row['reliability_note']}"
         )
     return lines
 
