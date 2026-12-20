@@ -20,7 +20,7 @@ Each Spark run is identified by its `run_id` (its start time in UTC), so every f
 
 ## Results
 
-Timed on `d69b266` (20 December 2026): one cold and three warm full runs, then three one-month runs. Then one full run and one month run on the final commit, `FINAL_SHA`, which adds the review's checks (the count checks before writing, the stops for unknown values and out-of-range prices, the reseller check). Every stage succeeded and `reconcile` passed in each.
+Timed on `d69b266` (20 December 2026): one cold and three warm full runs, then three one-month runs. Then one full run and one month run on the final commit, `5cef1b5`, which adds the review's checks (the count checks before writing, the stops for unknown values and out-of-range prices, the reseller check). Every stage succeeded and `reconcile` passed in each.
 
 - **Full rebuild of the curated history: met.** 16 min 11 s to 17 min 35 s over the five full runs (on `d69b266`: 16 min 41 s to 17 min 35 s, median of the three warm runs 17 min 25 s; on the final commit: 16 min 11 s). Target 20 minutes. Worked out for each full run as its wall-clock time minus its last three stages (`reconcile`, the report and maintenance), so Spark's start-up is included: 1,001 s, 1,045 s, 1,021 s and 1,055 s. The four rebuild stages alone took 983 to 1,037 s.
 - **One month reprocessed: met.** 2 min 7 s to 2 min 42 s over the four month runs (2 min 42 s on the final commit). Target 3 minutes. Worked out the same way, as each month run's wall-clock time minus `reconcile` and the report: 140 s, 127 s and 136 s. On `543cd18`, a month rebuild timed on its own (`--to-stage load_events`) took 2 min 15 s, inside this range.
@@ -37,7 +37,7 @@ Stage times in seconds: load_reference / load_order_lines / apply_corrections / 
 - **`20261220T115022Z`, warm:** 10 / 90 / 24 / 879 / 108 / 120 / 19. **21 min 8 s.**
 - **`20261220T121130Z`, warm:** 9 / 94 / 23 / 911 / 110 / 118 / 18. **21 min 41 s.**
 - **One month, November 2025:** `20261220T123310Z` 9 / 36 / 21 / 59 / 15 / 29, **3 min 4 s**; `20261220T123612Z` 8 / 35 / 21 / 48 / 16 / 30, **2 min 53 s**; `20261220T123905Z` 8 / 34 / 22 / 58 / 16 / 29, **3 min 1 s**. Maintenance is skipped in a month run.
-- **On the final commit, `FINAL_SHA`:** full run `20261220T202019Z` 7 / 126 / 29 / 794 / 103 / 90 / 17, **19 min 41 s** (rebuild 971 s, 16 min 11 s); one month `20261220T204002Z` 8 / 44 / 37 / 57 / 17 / 24, **3 min 23 s** (rebuild 162 s, 2 min 42 s). The new checks stopped neither (`docs/evidence/final_commit_runs.txt`).
+- **On the final commit, `5cef1b5`:** full run `20261220T202019Z` 7 / 126 / 29 / 794 / 103 / 90 / 17, **19 min 41 s** (rebuild 971 s, 16 min 11 s); one month `20261220T204002Z` 8 / 44 / 37 / 57 / 17 / 24, **3 min 23 s** (rebuild 162 s, 2 min 42 s). The new checks stopped neither (`docs/evidence/final_commit_runs.txt`).
 
 Every run, including the two on the final commit, gave the same counts as all earlier runs: 5,089,479 order lines, 107,493,310 events, 1,884 corrections applied, 74 promotions.
 
