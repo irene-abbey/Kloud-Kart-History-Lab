@@ -8,7 +8,8 @@ import load_events
 import schemas
 
 SCHEMA = (
-    "event_id string, event_type string, event_ts timestamp, price_ghs double, price_pesewas long, customer_id long"
+    "event_id string, event_type string, event_ts timestamp, price_ghs double, price_pesewas long, "
+    "customer_id long, product_id long"
 )
 
 
@@ -25,11 +26,11 @@ def test_both_platforms_get_the_same_names_prices_and_guests(spark):
     rows = curated(
         spark,
         [
-            ("old", "page_view", at(2025, 3, 1, 10), 249.99, None, None),  # old platform: cedis, guest empty
-            ("new", "view", at(2025, 8, 1, 10), None, 24999, 0),  # new platform: pesewas, guest 0
-            ("cart", "cart_add", at(2025, 3, 1, 10), 10.0, None, 42),
-            ("half", "view", at(2025, 3, 1, 10), 2.675, None, 42),  # a half: rounds up
-            ("below", "view", at(2025, 3, 1, 10), 2.67499999, None, 42),  # just below a half: rounds down
+            ("old", "page_view", at(2025, 3, 1, 10), 249.99, None, None, 7),  # old platform: cedis, guest empty
+            ("new", "view", at(2025, 8, 1, 10), None, 24999, 0, 7),  # new platform: pesewas, guest 0
+            ("cart", "cart_add", at(2025, 3, 1, 10), 10.0, None, 42, 7),
+            ("half", "view", at(2025, 3, 1, 10), 2.675, None, 42, 7),  # a half: rounds up
+            ("below", "view", at(2025, 3, 1, 10), 2.67499999, None, 42, 7),  # just below a half: rounds down
         ],
     )
     by_id = {r["event_id"]: r for r in rows}
@@ -47,11 +48,12 @@ def test_bad_events_are_rejected_with_their_own_reason(spark):
     rows = curated(
         spark,
         [
-            (None, "view", at(2025, 3, 1), 1.0, None, 1),
-            ("late", "view", at(2026, 10, 1, 0, 5), 1.0, None, 1),
-            ("odd", "hover", at(2025, 3, 1), 1.0, None, 1),
-            ("free", "view", at(2025, 3, 1), None, None, 1),
-            ("search", "search", at(2025, 3, 1), None, None, 1),
+            (None, "view", at(2025, 3, 1), 1.0, None, 1, 7),
+            ("late", "view", at(2026, 10, 1, 0, 5), 1.0, None, 1, 7),
+            ("odd", "hover", at(2025, 3, 1), 1.0, None, 1, 7),
+            ("free", "view", at(2025, 3, 1), None, None, 1, 7),
+            ("search", "search", at(2025, 3, 1), None, None, 1, None),
+            ("noproduct", "view", at(2025, 3, 1), 1.0, None, 1, None),
         ],
     )
     assert [r["reason"] for r in rows] == [
@@ -60,6 +62,7 @@ def test_bad_events_are_rejected_with_their_own_reason(spark):
         schemas.REASON_UNKNOWN_EVENT_TYPE,
         schemas.REASON_BAD_EVENT_PRICE,
         None,
+        schemas.REASON_MISSING_PRODUCT,
     ]
 
 

@@ -128,6 +128,8 @@ def reject_reason():
         F.when(F.col("event_id").isNull(), schemas.REASON_MISSING_EVENT_ID)
         .when(F.col("event_ts").isNull() | ~in_history, schemas.REASON_EVENT_TIME_OUTSIDE_HISTORY)
         .when(F.col("curated_type").isNull(), schemas.REASON_UNKNOWN_EVENT_TYPE)
+        # Only searches have no product; any other event without one would drop out of every category.
+        .when(F.col("product_id").isNull() & (F.col("curated_type") != "search"), schemas.REASON_MISSING_PRODUCT)
         .when(
             (F.col("curated_price").isNull() & (F.col("curated_type") != "search")) | (F.col("curated_price") < 0),
             schemas.REASON_BAD_EVENT_PRICE,
@@ -227,7 +229,8 @@ def count_loaded(spark, month: str | None = None) -> int:
     Counting the written table avoids keeping 100 million rows in memory just to count them.
     """
     events = spark.table(settings.EVENTS_TABLE)
-    # The same range the write replaced (tables.time_range), so the count and the overwrite agree.
+    # A month run counts the same range the write replaced (tables.time_range), so the count and the
+    # overwrite agree; a full run replaced the whole table and counts all of it.
     in_scope = events.filter(tables.time_range("event_ts", month)) if month else events
     return in_scope.count()
 

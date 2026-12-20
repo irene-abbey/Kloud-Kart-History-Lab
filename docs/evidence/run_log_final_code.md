@@ -3,6 +3,8 @@
 Rows of `lake.kloudkart.run_log` for runs from 2026-12-20 (UTC), written by `export_run_log.py`.
 Seconds are each stage's own time; a run's wall-clock time adds Spark's start-up (docs/runtime_report.md).
 
+_Note added later, by hand: in these runs on `d69b266`, `maintain_tables` called its count `snapshots_expired`; it was renamed `manifest_lists_deleted` afterwards, because it is Iceberg's count of manifest lists deleted (`docs/evidence/final_commit_runs.txt` uses the new name). `snapshots_after` can be higher than `snapshots_before`, as here (534 to 543): compaction itself adds a snapshot per table it rewrites, and expiry removes only snapshots older than the kept period._
+
 ## 20261220T110740Z: dataset history, all months
 
 - 1. load_reference: succeeded, 9 s, {'products': 1200, 'promotions': 74}

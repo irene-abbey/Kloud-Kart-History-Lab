@@ -49,26 +49,25 @@ def main() -> None:
     args = parser.parse_args()
     source = f"{settings.DATA_ROOT}/dev/orders"
     last_export = max(glob.glob(f"{source}/export_date=*"))
-    spark = settings.get_spark("drill2_rehearsal")
-    lines = ["### Drill 2 rehearsal: a changed column in a new order export"]
-    for label, change in CHANGES.items():
+    with settings.spark_session("drill2_rehearsal") as spark:
+        lines = ["### Drill 2 rehearsal: a changed column in a new order export"]
+        for label, change in CHANGES.items():
+            shutil.rmtree(SCRATCH, ignore_errors=True)
+            shutil.copytree(source, f"{SCRATCH}/orders")
+            os.makedirs(f"{SCRATCH}/orders/{NEW_EXPORT}")
+            changed = change(
+                pq.ParquetFile(min(glob.glob(f"{last_export}/*.parquet"))).read()
+            )  # the file alone, no folder columns
+            pq.write_table(changed, f"{SCRATCH}/orders/{NEW_EXPORT}/part-00000.parquet")
+            try:
+                load_order_lines.build(spark, SCRATCH)
+                lines.append(f"- {label}: NOT CAUGHT. The pipeline read the new export without stopping.")
+            except schemas.SchemaContractError as error:
+                message = str(error).replace(SCRATCH, "<scratch copy>")
+                lines.append(f"- {label}: stopped before reading any row. Message: {message}")
+            print(lines[-1], flush=True)
         shutil.rmtree(SCRATCH, ignore_errors=True)
-        shutil.copytree(source, f"{SCRATCH}/orders")
-        os.makedirs(f"{SCRATCH}/orders/{NEW_EXPORT}")
-        changed = change(
-            pq.ParquetFile(min(glob.glob(f"{last_export}/*.parquet"))).read()
-        )  # the file alone, no folder columns
-        pq.write_table(changed, f"{SCRATCH}/orders/{NEW_EXPORT}/part-00000.parquet")
-        try:
-            load_order_lines.build(spark, SCRATCH)
-            lines.append(f"- {label}: NOT CAUGHT. The pipeline read the new export without stopping.")
-        except schemas.SchemaContractError as error:
-            message = str(error).replace(SCRATCH, "<scratch copy>")
-            lines.append(f"- {label}: stopped before reading any row. Message: {message}")
-        print(lines[-1], flush=True)
-    shutil.rmtree(SCRATCH, ignore_errors=True)
-    evidence.add_block(args.out, lines)
-    spark.stop()
+        evidence.add_block(args.out, lines)
 
 
 if __name__ == "__main__":

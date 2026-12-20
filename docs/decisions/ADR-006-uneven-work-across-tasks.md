@@ -28,7 +28,7 @@ Spark splits each stage into tasks across 4 CPUs; a stage takes as long as its s
 
 - **Before tuning (14 December), from the event log:** every stage's time was close to its total task time divided by 4, so the 4 CPUs were busy throughout; the problem was the amount of work, not one slow task (docs/runtime_report.md, Where the time went).
 - **Repeat detection over every event, from the Spark UI** (`docs/evidence/tuning_experiments.md`): with month and day files mixed, the most uneven stage was the read of the events table, whose slowest task took 3.0 to 4.0 times the median (18 to 23 s), because one month file holds as much as 30 day files. After the shuffle, with 1,000 partitions, no task took more than 0.2 s.
-- **After the final full runs, with every month in day files:** the same repeat detection read the table in 253 tasks; the slowest task took 3.1 to 5.2 times the median, but at most 5.2 s, and nothing spilled to memory or disk (`docs/evidence/tuning_experiments.md`, last two lines). Uneven in ratio, too small in seconds to hold a stage back.
+- **After the final full runs, with every month in day files:** the same repeat detection read the table in 253 tasks; the slowest task took 3.1 to 5.2 times the median, but at most 5.2 s, and 0 MB spilled (`docs/evidence/tuning_experiments.md`, last two lines). Uneven in ratio, too small in seconds to hold a stage back.
 - **Day partitions:** 730 day files; the median day holds 140,290 events and the largest 381,656 (2.7 times the median, a Black Friday-sized day), at most 5.3 MB (`docs/evidence/day_partitions.txt`). One day has only 87 events, at the edge of the history; small files cost opening time, not uneven work.
 
 ## Alternatives considered

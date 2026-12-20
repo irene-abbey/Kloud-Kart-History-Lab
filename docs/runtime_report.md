@@ -6,9 +6,9 @@ From the brief, on the lab machine as supplied (Spark container pinned to 4 CPUs
 
 - A full rebuild of the curated history in under 20 minutes.
 - One month reprocessed in under 3 minutes.
+- The analyst's Pandas script measured first, as the baseline, in its own container pinned to 2 CPUs and 2 GB.
 
 **What is timed against these targets:** the rebuild is the four stages that write the curated history: `load_reference`, `load_order_lines`, `apply_corrections` and `load_events` (`run_pipeline.py --to-stage load_events`). The stages after them are timed and reported too, separately: `reconcile` checks the rebuilt tables against the raw files, `build_promo_performance` builds the report from them, and `maintain_tables` tidies files. A normal run does all seven, every time; nothing is skipped to meet a target.
-- The analyst's Pandas script measured first, as the baseline, in its own container pinned to 2 CPUs and 2 GB.
 
 ## Method
 
@@ -16,7 +16,7 @@ All Spark runs below are on the lab machine, in the Spark container pinned to 4 
 
 Timings are wall-clock time from `time spark-submit ...`, so Spark's start-up is included. The final runs (20 December, code `d69b266`) ran back to back from one command (`docs/evidence/final_runs.txt`), the first straight after the containers were restarted. Before each, any notebook kernel was shut down and `pgrep` confirmed no other Spark program was running (see the out-of-memory post-mortem), and other programs on the laptop were closed. A cold run is the first after the laptop or Docker Desktop started; warm runs follow straight after.
 
-Each Spark run is identified by its `run_id` (its start time in UTC), so every figure below can be found again in `run_log`. The `run_log` table lives in the lake, outside the repository, so the rows of every history run are exported to `docs/evidence/` (`run_log_final.md` up to 19 December, `run_log_final_code.md` for the final code). The experiments' results are stored there too. Some figures were read from the terminal or the Spark history server and have no evidence file; they are marked *(not stored)* where they appear: the first Pandas timings of 14 December (measured again with evidence on 20 December), the Spark container's `docker stats` memory readings, the tuning runs of 14 and 15 December and the one-month run of 15 December (their stage times are in `run_log`, which was not exported for those dates), the event-log breakdown in Where the time went, and the dev-copy 40 s and 12 s. Each tuning step was measured with a full run on the whole history. Step 1 changed three things in one run, so its effects are separated stage by stage (each change touched a different stage); the counts of every run were checked by the `reconcile` stage, so a faster run that changed a result would have failed.
+Each Spark run is identified by its `run_id` (its start time in UTC), so every figure below can be found again in `run_log`. The `run_log` table lives in the lake, outside the repository, so the rows of every history run are exported to `docs/evidence/` (`run_log_final.md` up to 19 December, `run_log_final_code.md` for the timed code, `d69b266`). The experiments' results are stored there too. Some figures were read from the terminal or the Spark history server and have no evidence file; they are marked *(not stored)* where they appear: the first Pandas timings of 14 December (measured again with evidence on 20 December), the Spark container's `docker stats` memory readings, the tuning runs of 14 and 15 December and the one-month run of 15 December (their stage times are in `run_log`, which was not exported for those dates), the event-log breakdown in Where the time went, and the dev-copy 40 s and 12 s. Each tuning step was measured with a full run on the whole history. Step 1 changed three things in one run, so its effects are separated stage by stage (each change touched a different stage); the counts of every run were checked by the `reconcile` stage, so a faster run that changed a result would have failed.
 
 ## Results
 
@@ -158,7 +158,7 @@ The shuffle wrote about 0.8 GB in every setting; what changed was how much of it
 
 - Whole run, all seven stages: 22 min 47 s before and 20 min 18 s after, one run each. That is a single-run comparison: with the run-to-run variation in Caveats, it shows the direction of the change and the stage it came from (`load_events`), not an exact saving. The final runs above give the range on the final code.
 - `load_events`: 945 s before, 842 to 845 s after.
-- `reconcile`: 207 s before, 140 s after, one run each; on 18 and 19 December it took 148 to 210 s, and on the final code 108 to 118 s (Final runs, above).
+- `reconcile`: 207 s before, 140 s after, one run each; on 18 and 19 December it took 148 to 210 s, 108 to 118 s on the timed code (`d69b266`) and 103 s on `5cef1b5` (Final runs, above).
 - One month's loads: 1 min 48 s after (not measured before tuning on the full history; on the 2% dev copy, 40 s before and 12 s after).
 
 ## File layout experiments
@@ -188,7 +188,7 @@ It does less than the pipeline (no corrections, reseller rule, rejected rows, ch
 
 ## Caveats
 
-- The same stage varies between runs with no code change: load_order_lines 77 to 148 s and reconcile 148 to 210 s across the seven full runs of 18 and 19 December; on the final code, run back to back on a quiet laptop, load_events still varied from 862 to 911 s. The likely causes are other programs on the laptop and whether the files were still in memory from the previous run; neither could be fully controlled on a laptop. Any change smaller than that is not measurable with one run.
+- The same stage varies between runs with no code change: load_order_lines 77 to 148 s and reconcile 148 to 210 s across the seven full runs of 18 and 19 December; on the timed code (`d69b266`), run back to back on a quiet laptop, load_events still varied from 862 to 911 s, and took 794 s on `5cef1b5`. The likely causes are other programs on the laptop and whether the files were still in memory from the previous run; neither could be fully controlled on a laptop. Any change smaller than that is not measurable with one run.
 - The rebuild meets its target with about 2.5 minutes to spare on a quiet laptop (16 min 11 s to 17 min 35 s on 20 December), but not on a busy one: on 18 December the same stage code (commit `1b0f97a`; `543cd18` added only `--to-stage` and the reconcile restart hint) took about 23 to 24 minutes for the rebuild and 28 to 30 minutes for a whole run. The targets hold on a machine that is not doing other heavy work.
 - A whole run, with the checks and the report, meets 20 minutes in one run of five (19 min 41 s to 21 min 47 s on 20 December), and a whole month run is at the edge of 3 minutes (2 min 53 s to 3 min 23 s). The checks are kept in every run on purpose; they are timed separately because they verify the rebuild rather than rebuild anything.
 - Peak memory was 5.92 GiB of 6 GiB. Spark spills to disk rather than failing, and `docker stats` also counts recently read files kept in memory, so this overstates what Spark needed; but there is little room for any change that holds more in memory.

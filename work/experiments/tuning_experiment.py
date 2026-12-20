@@ -44,32 +44,31 @@ def main() -> None:
     parser.add_argument("--out", default="/home/jovyan/work/tuning_experiments.md", help="file to append results to")
     parser.add_argument("--cases", nargs="+", choices=list(SETTINGS), default=list(SETTINGS), help="settings to run")
     args = parser.parse_args()
-    spark = settings.get_spark("tuning_experiment")
-    events = spark.table(settings.EVENTS_TABLE)
-    events.select("event_id").count()  # read once first, so every setting starts from a warm disk cache
+    with settings.spark_session("tuning_experiment") as spark:
+        events = spark.table(settings.EVENTS_TABLE)
+        events.select("event_id").count()  # read once first, so every setting starts from a warm disk cache
 
-    lines = ["### Repeat detection over every event (group by event_id)"]
-    for case in args.cases:
-        label, adaptive, partitions, coalesce, advisory = SETTINGS[case]
-        spark.conf.set("spark.sql.adaptive.enabled", adaptive)
-        spark.conf.set("spark.sql.shuffle.partitions", partitions)
-        spark.conf.set("spark.sql.adaptive.coalescePartitions.enabled", coalesce)
-        spark.conf.set("spark.sql.adaptive.advisoryPartitionSizeInBytes", advisory)
-        for attempt in (1, 2):
-            seconds, _, m = ui_metrics.timed(
-                spark,
-                f"{label} #{attempt}",
-                lambda: events.groupBy("event_id").count().filter(F.col("count") > 1).count(),
-            )
-            lines.append(
-                f"- {label}, run {attempt}: {seconds:.1f} s, {m['tasks']} tasks, shuffle written "
-                f"{ui_metrics.mb(m['shuffle_written'])}, spill {ui_metrics.mb(m['spill_memory'])} in memory and "
-                f"{ui_metrics.mb(m['spill_disk'])} on disk, slowest task {m['slowest_task_vs_median']} times the "
-                f"median ({m['most_uneven_stage']})"
-            )
-            print(lines[-1], flush=True)
-    evidence.add_block(args.out, lines)
-    spark.stop()
+        lines = ["### Repeat detection over every event (group by event_id)"]
+        for case in args.cases:
+            label, adaptive, partitions, coalesce, advisory = SETTINGS[case]
+            spark.conf.set("spark.sql.adaptive.enabled", adaptive)
+            spark.conf.set("spark.sql.shuffle.partitions", partitions)
+            spark.conf.set("spark.sql.adaptive.coalescePartitions.enabled", coalesce)
+            spark.conf.set("spark.sql.adaptive.advisoryPartitionSizeInBytes", advisory)
+            for attempt in (1, 2):
+                seconds, _, m = ui_metrics.timed(
+                    spark,
+                    f"{label} #{attempt}",
+                    lambda: events.groupBy("event_id").count().filter(F.col("count") > 1).count(),
+                )
+                lines.append(
+                    f"- {label}, run {attempt}: {seconds:.1f} s, {m['tasks']} tasks, shuffle written "
+                    f"{ui_metrics.mb(m['shuffle_written'])}, spill {ui_metrics.mb(m['spill_memory'])} in memory and "
+                    f"{ui_metrics.mb(m['spill_disk'])} on disk, slowest task {m['slowest_task_vs_median']} times the "
+                    f"median ({m['most_uneven_stage']})"
+                )
+                print(lines[-1], flush=True)
+        evidence.add_block(args.out, lines)
 
 
 if __name__ == "__main__":

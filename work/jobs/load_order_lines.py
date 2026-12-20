@@ -134,8 +134,9 @@ def out_of_range(lines: DataFrame, products: DataFrame) -> DataFrame:
     )
 
 
-def stop_on_prices_out_of_range(clean: DataFrame, products: DataFrame, loaded: int) -> None:
-    """Stop before writing if more than MAX_OUT_OF_RANGE_SHARE of the lines are out of range."""
+def stop_on_prices_out_of_range(clean: DataFrame, products: DataFrame, loaded: int) -> int:
+    """Stop before writing if more than MAX_OUT_OF_RANGE_SHARE of the lines are out of range;
+    otherwise return the count, which the run log keeps so a drift under the limit stays visible."""
     found = out_of_range(clean, products).count()
     if found > settings.MAX_OUT_OF_RANGE_SHARE * loaded:
         raise ValueError(
@@ -143,6 +144,7 @@ def stop_on_prices_out_of_range(clean: DataFrame, products: DataFrame, loaded: i
             "product's list price, or discounted by more than their value: prices may have changed unit or "
             "meaning. Stopped before writing; see runbooks/recovery.md, section 8."
         )
+    return found
 
 
 def build(spark, base: str, month: str | None = None):
@@ -173,7 +175,9 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
     if counts["raw"] != counts["loaded"] + counts["rejected"]:
         raise ValueError(f"Order line counts do not add up: {counts}. Stopped before writing.")
     tables.stop_on_unknown_values(rejected, "order lines")
-    stop_on_prices_out_of_range(clean, spark.table(settings.PRODUCTS_TABLE), counts["loaded"])
+    counts["prices_out_of_range"] = stop_on_prices_out_of_range(
+        clean, spark.table(settings.PRODUCTS_TABLE), counts["loaded"]
+    )
 
     # Replaces the run's month (or the whole history) and leaves the other months alone.
     # Reloaded lines carry no correction until apply_corrections runs.

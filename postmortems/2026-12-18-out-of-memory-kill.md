@@ -24,7 +24,7 @@ A full history run (`20261218T143847Z`) was killed by Linux during `load_events`
 
 ## What happened and why
 
-The full run alone peaks at about 5.5 to 5.9 GB of the container's 6 GB (`docker stats` showed 5.48 GB ten minutes into `load_events` on 19 December). The notebook's Spark session from earlier data checks was still open and holding 2.42 GB. Together they went over the limit, and Linux killed the largest program, the run's Java side, during the heaviest stage.
+The full run alone peaks at about 5.5 to 5.9 GiB of the container's 6 GiB (`docker stats` showed 5.48 GiB ten minutes into `load_events` on 19 December). The notebook's Spark session from earlier data checks was still open and holding 2.42 GiB. Together they went over the limit, and Linux killed the largest program, the run's Java side, during the heaviest stage.
 
 Every run that day had printed a warning that pointed at this: `Service 'SparkUI' could not bind on port 4040. Attempting port 4041.` Port 4040 was taken by the notebook's Spark program. Nothing checked for it before a run started.
 

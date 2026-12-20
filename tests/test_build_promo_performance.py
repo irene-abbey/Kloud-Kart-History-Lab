@@ -63,3 +63,21 @@ def test_reseller_orders_are_reported_apart_from_the_promotion_measures(spark):
     # The retail order and the guest order count; the reseller's 150 units do not.
     assert (row["orders"], row["revenue_ghs"]) == (2, Decimal("240.00"))
     assert (row["reseller_orders"], row["reseller_revenue_ghs"]) == (1, Decimal("15000.00"))
+
+
+def test_a_promotion_with_most_revenue_still_pending_is_marked_unreliable(spark):
+    rows = spark.createDataFrame(
+        [
+            ("settled", 4, 500, 100.0, 9_000.0, 1_000.0),
+            ("mostly_pending", 4, 500, 100.0, 2_800.0, 7_600.0),  # Black Friday 2024's shape
+            ("few_orders", 4, 10, 100.0, 9_000.0, 0.0),
+        ],
+        "promo_code string, baseline_weeks int, orders int, baseline_orders double, "
+        "revenue_ghs double, pending_revenue_ghs double",
+    )
+    notes = {
+        r["promo_code"]: r["note"] for r in rows.select("promo_code", bpp.reliability_note().alias("note")).collect()
+    }
+    assert notes["settled"] is None
+    assert "pending" in notes["mostly_pending"]
+    assert notes["few_orders"] == f"fewer than {bpp.MIN_ORDERS} orders in the promotion"

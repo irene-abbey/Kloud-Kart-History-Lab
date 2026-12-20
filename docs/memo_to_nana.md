@@ -14,7 +14,7 @@ Checked records of two years of orders and app activity for Adwoa to use, and on
 
 ## What I found
 
-Flash sales bring in far more than they give away. In the 70 flash sales with enough history to judge, ordinary shoppers spent about 218 million cedis more than in the same hours of ordinary weeks, after discounts, against about 53 million cedis of discounts: about 4 cedis of extra takings per cedi of discount, or closer to 3 if Finance confirms the unrecorded discounts below.
+Flash sales bring in far more than they give away. In the 70 flash sales with enough history to judge, ordinary shoppers spent about 219 million cedis more than in the same hours of ordinary weeks, after discounts, against about 53 million cedis of discounts: about 4 cedis of extra takings per cedi of discount, or closer to 3 if Finance confirms the unrecorded discounts below.
 
 - **Every flash sale beat an ordinary week,** with at least 7.7 times the usual orders; typically 10 to 30 times, by category.
 - **Appliances gain the most:** about 30 times the usual orders; 165 million cedis extra for 37 million in discounts, over 18 sales.

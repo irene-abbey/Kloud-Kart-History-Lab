@@ -177,11 +177,10 @@ def main() -> None:
     parser.add_argument("case", choices=sorted(CASES))
     parser.add_argument("--out", default="/home/jovyan/work/layout_experiments.md", help="file to append results to")
     args = parser.parse_args()
-    spark = settings.get_spark(f"layout_{args.case}")
-    lines = [f"### {args.case}"] + CASES[args.case](spark)
-    evidence.add_block(args.out, lines)
-    print("\n".join(lines))
-    spark.stop()
+    with settings.spark_session(f"layout_{args.case}") as spark:
+        lines = [f"### {args.case}"] + CASES[args.case](spark)
+        evidence.add_block(args.out, lines)
+        print("\n".join(lines))
 
 
 if __name__ == "__main__":

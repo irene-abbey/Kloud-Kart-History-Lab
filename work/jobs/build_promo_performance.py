@@ -32,7 +32,7 @@ import argparse
 import schemas
 import settings
 import tables
-from pyspark.sql import DataFrame
+from pyspark.sql import Column, DataFrame
 from pyspark.sql import functions as F
 
 BASELINE_WEEKS = 4
@@ -41,6 +41,9 @@ EXCLUDED_DAYS = ["2025-07-12", "2025-07-13"]
 # Below these, a lift is too noisy to act on: one order more or less moves it by several percent.
 MIN_ORDERS = 30
 MIN_BASELINE_WEEKS = 2
+# Above this share of its counted revenue still pending, a promotion's delivered result says more
+# about when the month was exported than about the promotion (finding 6, ADR-001).
+MAX_PENDING_SHARE = 0.5
 
 VIEW = schemas.EVENT_TYPE_NAMES["page_view"]
 CART_ADD = schemas.EVENT_TYPE_NAMES["cart_add"]
@@ -203,6 +206,27 @@ def promotions_touching(promotions: DataFrame, month: str) -> list:
     return sorted(row["promo_code"] for row in rows)
 
 
+def reliability_note() -> Column:
+    """Why a promotion's result is not reliable, or null when it is."""
+    counted = F.col("revenue_ghs") + F.col("pending_revenue_ghs")
+    problems = F.concat_ws(
+        "; ",
+        F.when(
+            F.col("baseline_weeks") < MIN_BASELINE_WEEKS,
+            F.lit(f"fewer than {MIN_BASELINE_WEEKS} usable baseline weeks"),
+        ),
+        F.when(F.col("orders") < MIN_ORDERS, F.lit(f"fewer than {MIN_ORDERS} orders in the promotion")),
+        F.when(
+            F.col("baseline_orders") < MIN_ORDERS, F.lit(f"fewer than {MIN_ORDERS} orders in an average baseline week")
+        ),
+        F.when(
+            F.col("pending_revenue_ghs") > MAX_PENDING_SHARE * counted,
+            F.lit(f"over {MAX_PENDING_SHARE:.0%} of its revenue still pending when the month was exported"),
+        ),
+    )
+    return F.when(problems != "", problems)
+
+
 def build(
     order_lines: DataFrame,
     events: DataFrame,
@@ -257,17 +281,6 @@ def build(
         base = F.col(f"baseline_{measure}")
         return F.when(base > 0, F.round(F.col(measure).cast("double") / base.cast("double") - 1, 4))
 
-    too_few = F.concat_ws(
-        "; ",
-        F.when(
-            F.col("baseline_weeks") < MIN_BASELINE_WEEKS,
-            F.lit(f"fewer than {MIN_BASELINE_WEEKS} usable baseline weeks"),
-        ),
-        F.when(F.col("orders") < MIN_ORDERS, F.lit(f"fewer than {MIN_ORDERS} orders in the promotion")),
-        F.when(
-            F.col("baseline_orders") < MIN_ORDERS, F.lit(f"fewer than {MIN_ORDERS} orders in an average baseline week")
-        ),
-    )
     return (
         built.select("promo_code", "promo_name", "category", "discount_pct", "starts_at", "ends_at")
         .join(promo, "promo_code", "left")
@@ -282,7 +295,7 @@ def build(
         .withColumn("lift_purchases", lift("purchases"))
         .withColumn("lift_orders", lift("orders"))
         .withColumn("lift_revenue", lift("revenue_ghs"))
-        .withColumn("reliability_note", F.when(too_few != "", too_few))
+        .withColumn("reliability_note", reliability_note())
         .withColumn("reliable", F.col("reliability_note").isNull())
         .select(
             "promo_code",

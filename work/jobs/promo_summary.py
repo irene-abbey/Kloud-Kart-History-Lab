@@ -13,6 +13,7 @@ Reads only; writes nothing but the summary file.
 """
 
 import argparse
+from datetime import UTC, datetime
 
 import settings
 from pyspark.sql import functions as F
@@ -36,7 +37,7 @@ def summary_lines(performance) -> list:
     measures = [
         F.count("*").alias("sales"),
         F.min(times_usual()).alias("fewest"),
-        F.percentile_approx(times_usual(), 0.5).alias("median"),
+        F.median(times_usual()).alias("median"),  # exact: the middle value, or the mean of the two middle ones
         F.max(times_usual()).alias("most"),
         F.sum(F.col("revenue_ghs") - F.col("baseline_revenue_ghs")).alias("extra"),
         F.sum("discount_ghs").alias("discount"),
@@ -85,6 +86,11 @@ def main() -> None:
     args = parser.parse_args()
     with settings.spark_session("promo_summary") as spark:
         lines = summary_lines(spark.table(settings.PROMO_PERFORMANCE_TABLE))
+        snapshot = spark.sql(
+            f"SELECT snapshot_id FROM {settings.PROMO_PERFORMANCE_TABLE}.snapshots ORDER BY committed_at DESC LIMIT 1"
+        ).first()["snapshot_id"]
+    written = datetime.now(UTC).strftime("%Y-%m-%d %H:%M")
+    lines = [f"_Written {written} UTC from `{settings.PROMO_PERFORMANCE_TABLE}` at snapshot {snapshot}._", "", *lines]
     with open(args.out, "w", encoding="utf-8") as handle:
         handle.write("\n".join(lines) + "\n")
     print("\n".join(lines))
