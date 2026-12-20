@@ -1,4 +1,4 @@
-# ADR-003: Each promotion is compared with the same hours in the 4 weeks before, and weak comparisons are marked unreliable in the table
+# ADR-002: Each promotion is compared with the same hours in the 4 weeks before, and weak comparisons are marked unreliable in the table
 
 **Status:** accepted
 

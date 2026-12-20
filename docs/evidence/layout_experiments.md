@@ -23,3 +23,6 @@
 - 1024 files, average 0.1 MB
   - 1024 files, count and sum by type: median 1.96 s (runs 2.66, 1.96, 1.80), 4,670,547 rows read, 8.3 MB scanned, 34 tasks
 
+### ninety-days
+- last 90 days, 3 Jul to 30 Sep 2026, day files: median 3.23 s (runs 8.72, 3.23, 2.95), 16,035,961 rows read, 90 files opened, 79.0 MB scanned, 26 tasks
+

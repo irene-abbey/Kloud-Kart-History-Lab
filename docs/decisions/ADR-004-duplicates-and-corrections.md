@@ -1,4 +1,4 @@
-# ADR-005: Finance's corrections are applied with a MERGE, after removing copies and refusing refunds
+# ADR-004: Duplicates keep the latest export and the first delivery; Finance's corrections are applied with a MERGE
 
 **Status:** accepted
 
@@ -8,7 +8,13 @@
 
 ## Context
 
-Finance supplied 1,891 corrections (data_findings.md, findings 4, 11 and 12):
+Three sources repeat rows, and each repeat needs a rule:
+
+- **November 2025's orders were exported twice** (data_findings.md, finding 1): all 220,811 of its lines appear in both exports, and 31,012 of them changed status between the two.
+- **The new platform re-sent batches of events** (finding 3): 429,495 event ids arrive twice, the second copy identical to the first and up to 6 days later.
+- **Finance listed 2 corrections twice** (finding 12).
+
+Finance supplied 1,891 corrections (findings 4, 11 and 12):
 
 - 1,886 correct the discount on app orders in flash sale FS2603A, which were recorded as 0.00. They cover 1,884 order lines, because 2 lines are listed twice with identical values.
 - 5 are customer complaint refunds whose order ids (11 characters) match no order line; every real order id has 10.
@@ -17,7 +23,12 @@ Without the corrections, FS2603A's revenue is overstated by the missing discount
 
 ## Decision
 
-`apply_corrections` runs after the order lines are loaded, on every run:
+**Duplicates.**
+
+- Order lines: the latest export of each order line decides, ranked before any check, so a latest export that fails a check is rejected rather than replaced by an older, out-of-date copy. Older exports go to `rejected_rows` as superseded (`load_order_lines.split_latest`).
+- Events: the first delivery of each event id is kept (earliest folder, then file name); later copies go to `rejected_rows` as repeated copies. Only ids that appear more than once go through the ranking, so the 107 million other events are not shuffled for it (`load_events.keep_first_delivery`; ADR-006).
+
+**Corrections.** `apply_corrections` runs after the order lines are loaded, on every run:
 
 1. Each correction is checked: keys present, discount not negative, the order line exists, the reason is the promotion discount reason, the line has a promo code, and the discount is not larger than the line's value. A failure is stored in `rejected_rows` with its reason.
 2. One correction per order line: identical copies keep one; copies that disagree are all rejected, since there is no way to tell which is right.
@@ -28,6 +39,8 @@ The values before the correction stay readable through the table's history (`VER
 
 ## Alternatives considered
 
+- **Keep the first export of each order line.** Rejected: the second export is the order system's later, better-informed view; 28,123 of the 31,012 changed lines had moved from pending to delivered.
+- **Remove repeated events with a distinct over all columns.** Rejected: it shuffles all 108 million events to remove 0.4% of them, and it would keep both copies if a re-sent copy ever differed in one field.
 - **Correct the raw data, then reload.** Rejected: the raw exports are read-only evidence; changing them destroys the record of what the order system actually said.
 - **Apply corrections only in the report** (join them in `build_promo_performance`). Rejected: then `order_lines` disagrees with the report, and anyone querying it directly gets the uncorrected discount.
 - **Keep a separate corrected column** (`discount_ghs` and `corrected_discount_ghs`). Considered seriously: the before and after would be visible in every row for ever. Rejected for now because every query would have to remember which column to use; the table history keeps the before and after instead. If Finance needs the original permanently, this is the change to make.

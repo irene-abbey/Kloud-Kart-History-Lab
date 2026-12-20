@@ -16,3 +16,11 @@
 - adaptive on, 200 partitions, coalesced to 16 MB instead of 64 MB, run 1: 79.5 s, 100 tasks, shuffle written 817.2 MB, spill 4,750.0 MB in memory and 298.5 MB on disk, slowest task 4.0 times the median (stage 15: 18.9 s max)
 - adaptive on, 200 partitions, coalesced to 16 MB instead of 64 MB, run 2: 81.7 s, 100 tasks, shuffle written 817.1 MB, spill 4,758.4 MB in memory and 291.5 MB on disk, slowest task 3.0 times the median (stage 21: 18.3 s max)
 
+### Repeat detection over every event (group by event_id)
+- adaptive on, 200 partitions, coalesced to 16 MB instead of 64 MB, run 1: 80.4 s, 100 tasks, shuffle written 816.0 MB, spill 4,917.8 MB in memory and 299.0 MB on disk, slowest task 3.6 times the median (stage 3: 21.2 s max)
+- adaptive on, 200 partitions, coalesced to 16 MB instead of 64 MB, run 2: 73.6 s, 100 tasks, shuffle written 809.7 MB, spill 5,832.2 MB in memory and 356.6 MB on disk, slowest task 3.4 times the median (stage 9: 15.2 s max)
+
+### Repeat detection over every event (group by event_id)
+- adaptive on, 200 partitions, coalesced to 16 MB instead of 64 MB, run 1: 78.6 s, 253 tasks, shuffle written 839.8 MB, spill 0.0 MB in memory and 0.0 MB on disk, slowest task 5.2 times the median (stage 3: 5.2 s max)
+- adaptive on, 200 partitions, coalesced to 16 MB instead of 64 MB, run 2: 57.4 s, 253 tasks, shuffle written 842.3 MB, spill 0.0 MB in memory and 0.0 MB on disk, slowest task 3.1 times the median (stage 9: 2.4 s max)
+

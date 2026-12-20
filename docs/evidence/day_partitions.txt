@@ -1,0 +1,2 @@
+|day_files|fewest_rows|median_rows|most_rows|smallest_mb|largest_mb|
+|730      |87         |140290.0   |381656   |0.0        |5.3       |

@@ -1,4 +1,4 @@
-# Post-mortem: Drill 3, the same month reprocessed twice
+# Post-mortem: own drill 3, the same month reprocessed twice
 
 **Date of drill:** 19 December 2026
 **Kind:** planned drill, on the full history

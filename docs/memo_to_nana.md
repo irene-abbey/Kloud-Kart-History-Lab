@@ -4,7 +4,7 @@
 
 **From:** Irene Djagbley Abbey, data engineering
 
-**Date:** 19 December 2026
+**Date:** 20 December 2026
 
 **Subject:** Kloud Kart's 74 promotions, October 2024 to September 2026, for next quarter's promotion budget
 
@@ -17,11 +17,15 @@ Flash sales bring in far more than they give away. Across the 72 promotions with
 - **Phones and accessories gain the least:** about 10 times the usual orders, and the least extra per cedi of discount (37 million for 12 million, over 13 sales).
 - **Black Friday is the weakest for its size:** about 2.5 times an ordinary Friday's orders over a whole day.
 
-**How sure I am:** confident about orders and takings, which are checked against every record received. One wholesale customer makes up a third of all sales; it buys during sales no more often than at other times, so I set it aside in every figure above. I cannot say which promotions made a profit, because the records hold no costs. The one thing that would change the picture: margins by category, above all for phones.
+**How sure I am:** confident about orders and takings, which are checked against every record received. One wholesale customer makes up a third of all sales and buys during sales no more often than at other times, so it is set aside in every figure above. I cannot say which promotions made a profit: the records hold no costs.
 
-## What I built
+## What Finance's corrections changed
 
-A cleaned, checked record of every order, shop visit and promotion over the two years, rebuilt from the original exports in about 15 minutes. It fixes what distorted the earlier report: November 2025's orders sent twice, shopping activity renamed by the July 2025 website change, February 2026 activity sent twice, and one March 2026 sale's discounts recorded as zero. The result is one table with a row per promotion, compared with the four weeks before, which Adwoa can use directly.
+They change one sale, the March 2026 flash sale (FS2603A): 1,884 app orders recorded with no discount now carry Finance's 348,000 cedis of discount, and their delivered takings fall from 1.23 million to 0.92 million cedis. Every figure here uses the corrected numbers; the uncorrected ones can still be shown to an auditor. Five refund claims matched no order and went back to Finance.
+
+## Do you need to pay for a cluster?
+
+No. Everything runs on one ordinary computer: the two years in about 21 minutes with every check, one month in under 3. A cheaper tool on Adwoa's own laptop cleaned two years of shop activity in under 4 minutes, so size is not the problem; I kept the current setup because it keeps every earlier version of the records, which is how the corrections can be shown before and after. At three times today's orders, a larger single computer, not a cluster, would keep the rebuild under 20 minutes.
 
 ## What I recommend
 
@@ -32,7 +36,7 @@ A cleaned, checked record of every order, shop visit and promotion over the two 
 
 ## What I could not stand behind
 
-- **Black Friday 2024:** 2.8 million cedis delivered against 4.0 million on an ordinary Friday, but 7.6 million cedis of its orders were still pending when the records were sent. That is a gap in the records, not a result.
-- **Pending orders:** 45 million cedis across the promotions. The figures above count delivered orders only, so they are the cautious figure.
+- **Black Friday 2024:** 2.8 million cedis delivered against 4.0 million on an ordinary Friday, with 7.6 million still pending when the records were sent: a gap in the records, not a result.
+- **Pending orders:** 45 million cedis across the promotions. The figures above count delivered orders only, so they are the cautious figure; in November 2025, the one month sent twice, about 9 in 10 pending orders were later delivered.
 - **Whether sales only move purchases earlier:** this comparison covers the sale hours only.
 - **Two October 2024 promotions** (FS2410A and FS2410B): too little history before them to compare.

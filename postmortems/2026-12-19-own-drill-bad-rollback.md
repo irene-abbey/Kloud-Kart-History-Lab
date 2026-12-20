@@ -1,4 +1,4 @@
-# Post-mortem: Drill 2, a rollback that went too far
+# Post-mortem: own drill 2, a rollback that went too far
 
 **Date of drill:** 19 December 2026
 **Kind:** planned drill, on the dev copy (`lake.kloudkart_dev`)

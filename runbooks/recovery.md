@@ -60,10 +60,10 @@ The prompt must end in `~/work/jobs$`. Then one of:
 - **Rebuild the curated tables only, without the checks and the report:** `spark-submit run_pipeline.py --dataset history --to-stage load_events`, then `--from-stage reconcile` to check them and build the report. Used to time the rebuild on its own; a normal run does both.
 - **Practice on the small copy:** `KK_NAMESPACE=lake.kloudkart_dev spark-submit run_pipeline.py --dataset dev`. The dev copy writes to its own tables in `lake.kloudkart_dev`, so a practice run never touches the history tables Adwoa queries. The pipeline refuses to run `dev` without that setting, and `history` with it.
 
-How long a healthy run takes, measured on 18 and 19 December 2026 (the timed runs are in `docs/runtime_report.md`, and every history run's stage times in `docs/evidence/run_log_final.md`):
+How long a healthy run takes, measured on the final code on 20 December 2026, with earlier runs for the busy-laptop case (`docs/runtime_report.md`; every run's stage times in `docs/evidence/run_log_final.md` and `run_log_final_code.md`):
 
-- **Whole history, all stages:** 20 to 22 minutes on a quiet laptop; two runs on a busy afternoon took about 28 and 30 minutes. Per stage: `load_reference` 10 s, `load_order_lines` 1 min 15 s to 2 min 30 s, `apply_corrections` 25 s, `load_events` 13 to 14 min, `reconcile` 2 min 30 s to 3 min 30 s, `build_promo_performance` 1 min 40 s to 2 min, `maintain_tables` 15 s.
-- **One month (`--month`):** `load_order_lines` 33 to 38 s and `load_events` 51 to 55 s. `reconcile` checks that month's event ids (every other check still covers whole tables), the report rebuilds only the promotions whose hours or baseline hours touch the month, and `maintain_tables` is skipped (logged as `skipped (month run)`); the next full run does it. Measured time for the whole month run: 2 min 49 s to 3 min 7 s (19 December).
+- **Whole history, all stages:** about 21 minutes on a quiet laptop (20 min 55 s to 21 min 47 s); two runs on a busy afternoon took about 28 and 30 minutes. Per stage: `load_reference` 10 s, `load_order_lines` 1 min 30 s to 1 min 35 s (up to 2 min 30 s on a busy laptop), `apply_corrections` 25 s, `load_events` 14 min 20 s to 15 min 10 s, `reconcile` 1 min 50 s to 2 min, `build_promo_performance` 2 min, `maintain_tables` 20 s.
+- **One month (`--month`):** `load_order_lines` 34 to 36 s and `load_events` 48 to 59 s. `reconcile` checks that month's event ids (every other check still covers whole tables), the report rebuilds only the promotions whose hours or baseline hours touch the month, and `maintain_tables` is skipped (logged as `skipped (month run)`); the next full run does it. Measured time for the whole month run: 2 min 53 s to 3 min 4 s.
 - **Dev copy, all stages:** about 4 minutes.
 
 ## 4. Check that it worked
@@ -132,18 +132,18 @@ spark-submit remove_orphan_files.py events
 spark-submit remove_orphan_files.py events --delete
 ```
 
-   These are files no table version refers to, so deleting them changes no rows. Do it for the table the stopped stage was writing.
+   These are files no table version refers to, so deleting them changes no rows. Do it for the table the stopped stage was writing. Finding 0 files is normal when the stop came before the stage started writing (for `load_events`, its last minutes); run the list after every stop anyway (`postmortems/2026-12-19-drill-1-rehearsal-stopped-mid-write.md`).
 
 ## 8. What each message means and what to do
 
-- **`Schema contract failed for <file>`** (any load stage): a raw file's columns or types match no known version. The message lists the differences. Do not change the raw file. If the new layout is expected (the source system changed), add it as a new version in `schemas.py` once its meaning is confirmed, then restart from that stage. Until then the pipeline must stay stopped: running on would produce wrong numbers silently.
+- **`Schema contract failed for <file>`** (any load stage): a raw file's columns or types match no known version. The message lists the differences. Do not change the raw file. If the new layout is expected (the source system changed), add it as a new version in `schemas.py` once its meaning is confirmed, then restart from that stage. Until then the pipeline must stay stopped: running on would produce wrong numbers silently. The message compares the file with every known version; read the comparison with the newest one (for orders, `text_customer_id`), whose differences are the change (`postmortems/2026-12-20-drill-2-rehearsal-changed-column.md`).
 - **`Missing file` / `No Parquet files found under`**: the export is missing or the `--dataset` is wrong. Check the path in the message.
 - **`<n> events arrived in a folder outside their month's reading window`** (`load_events`): some events were delivered more than `MAX_FOLDER_LAG_DAYS` days late. Raise that number in `settings.py` above the lateness reported, then restart from `load_events`.
 - **`No ... passed the checks ... Stopped before writing`**: every row was rejected, so nothing was written. Look at `rejected_rows` for that source to see the reason; usually the wrong month or dataset.
 - **`... counts do not add up`** (a load stage): raw rows do not equal loaded plus rejected. Restart from that stage; if it fails again, stop and tell the owner.
 - **`Reconciliation failed: ...`** (`reconcile`): a table is wrong, so rerunning `reconcile` alone fails again. Do not build the report. Restart from the earliest stage that wrote what a failed check covers, then let the run continue:
   - `order_lines_plus_rejected`, `repeated_order_line_keys`, `order_lines_unknown_product`, `order_lines_unknown_promo_code`: from `load_order_lines` (the corrections are reapplied after it).
-  - `corrections_applied_plus_rejected`, `applied_corrections_not_in_order_lines`, `corrected_lines_not_in_applied`, `promo_lines_zero_discount`: from `apply_corrections`. This is what a rollback of `order_lines` past the corrections looks like (`postmortems/2026-12-19-drill-2-bad-rollback.md`).
+  - `corrections_applied_plus_rejected`, `applied_corrections_not_in_order_lines`, `corrected_lines_not_in_applied`, `promo_lines_zero_discount`: from `apply_corrections`. This is what a rollback of `order_lines` past the corrections looks like (`postmortems/2026-12-19-own-drill-bad-rollback.md`).
   - `events_plus_rejected`, `repeated_event_ids`: from `load_events`.
   If it fails again, stop and tell the owner. `purchases_without_order` and `orders_without_purchase` are reported only and never fail a run; if either is above 0, look at the matching events and order lines before trusting a promotion's orders.
 - **`Only <n> of <m> corrections show in order_lines after the MERGE`**: restart from `apply_corrections`.

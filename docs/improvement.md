@@ -24,14 +24,20 @@ The brief asks for curated tables and for a recovery when a job is stopped part 
 - On a healthy table the tool finds nothing: `lake.kloudkart.events: 0 files (0.0 MB) that no snapshot refers to.`
 - A real stopped run: run `20261214T161152Z` was stopped when the machine was shut down during `build_promo_performance`. The next morning, following the runbook, the run log showed 5 stages succeeded and nothing for stage 6; the tool found 0 leftover files in `promo_performance`, `events` and `order_lines`, so nothing half-written had been visible; the next full run rebuilt everything and `reconcile` passed.
 - A real kill in the middle of a write: on 18 December a full run was killed for running out of memory during `load_events`. Following the runbook, the tool found 0 leftover files in `events` and `rejected_rows`, the table history showed the half-done write had never become part of `events`, and the next full run passed `reconcile` (`postmortems/2026-12-18-out-of-memory-kill.md`).
-- The lock, tested during a full run on 19 December: `remove_orphan_files.py --delete` refused, naming the running run and its process.
+- A stop during a write, rehearsed for the brief's Drill 1 on the dev copy: the tool listed 23 files (30.2 MB) the stopped `load_events` write had left, deleted them, and listed 0 afterwards; the table's history showed no version made during the run (`docs/evidence/orphans_dev.txt`, `postmortems/2026-12-19-drill-1-rehearsal-stopped-mid-write.md`).
+- The lock: a second run is refused while one holds it, and while the tool holds it no run can start (`tests/test_run_lock.py`; a plain kill still releases it, `tests/test_run_pipeline.py`).
 
 ## What it cost
 
 - `rejected_rows` has more, smaller partitions (one per source and month). It is a small table read only when investigating, so this does not matter in practice.
-- The clean-up tool's safety depends on the person following the runbook. Run while a job is writing, it could delete files that job is about to commit. Iceberg's 24-hour rule exists to prevent exactly that; this tool trades it for speed, and says so.
+- The lock covers pipeline runs and the operations tools, not other programs. A notebook writing to a table while `--delete` runs could lose files it has not committed yet; Iceberg's 24-hour rule exists to prevent exactly that, and this tool trades it for speed, so the runbook says to shut notebooks down first.
 - The tool reads the table's folder from the local disk, so it works only for this lab's local warehouse, not for a warehouse on cloud storage.
 
 ## What I would do next
 
-The tool's next step is cloud storage: list files through Iceberg's file IO instead of the local disk, so it works for a warehouse on S3. Done since: `dev` now has its own namespace, `lake.kloudkart_dev`, and the pipeline refuses to run the dev copy against the history tables (`settings.source_path`), so a practice run can no longer replace what Adwoa queries.
+The tool's next step is cloud storage: list files through Iceberg's file IO instead of the local disk, so it works for a warehouse on S3.
+
+## Changed since it was first written
+
+- `dev` has its own namespace, `lake.kloudkart_dev`, and the pipeline refuses to run the dev copy against the history tables (`settings.source_path`), so a practice run can no longer replace what Adwoa queries.
+- `--delete` holds the run lock for as long as it lists and deletes, instead of checking it once at the start.
