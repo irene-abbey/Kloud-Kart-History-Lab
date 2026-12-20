@@ -226,10 +226,10 @@ def count_loaded(spark, month: str | None = None) -> int:
 
     Counting the written table avoids keeping 100 million rows in memory just to count them.
     """
-    scope = ""
-    if month:
-        scope = f" WHERE date_format(event_ts, 'yyyy-MM') = '{month}'"
-    return spark.sql(f"SELECT COUNT(*) AS n FROM {settings.EVENTS_TABLE}{scope}").first()["n"]
+    events = spark.table(settings.EVENTS_TABLE)
+    # The same range the write replaced (tables.time_range), so the count and the overwrite agree.
+    in_scope = events.filter(tables.time_range("event_ts", month)) if month else events
+    return in_scope.count()
 
 
 def run(spark, dataset: str, month: str | None = None) -> dict:
@@ -267,7 +267,5 @@ if __name__ == "__main__":
     parser.add_argument("--month", help="Reprocess one month only, for example 2025-11.")
     args = parser.parse_args()
 
-    with settings.holding_run_lock(f"load_events on {args.dataset}"):
-        spark = settings.get_spark("load_events")
+    with settings.holding_run_lock(f"load_events on {args.dataset}"), settings.spark_session("load_events") as spark:
         print("load_events finished:", run(spark, args.dataset, args.month))
-        spark.stop()

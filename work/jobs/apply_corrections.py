@@ -76,7 +76,7 @@ def build(spark, base: str, order_lines: DataFrame):
     ranked = passed.withColumn(
         "distinct_discounts", F.size(F.collect_set("correct_discount_ghs").over(same_line))
     ).withColumn("copy_rank", F.row_number().over(latest_first))
-    apply = ranked.filter((F.col("distinct_discounts") == 1) & (F.col("copy_rank") == 1)).select(
+    to_apply = ranked.filter((F.col("distinct_discounts") == 1) & (F.col("copy_rank") == 1)).select(
         *KEYS, "correct_discount_ghs", F.col("reason").alias("correction_reason")
     )
     duplicates = ranked.filter((F.col("distinct_discounts") > 1) | (F.col("copy_rank") > 1)).withColumn(
@@ -87,7 +87,7 @@ def build(spark, base: str, order_lines: DataFrame):
     )
 
     rejected = tables.rejected_rows(failed, duplicates, reason_column="reason_rejected")
-    return apply, rejected, corrections.count()
+    return to_apply, rejected, corrections.count()
 
 
 def run(spark, dataset: str) -> dict:
@@ -95,18 +95,18 @@ def run(spark, dataset: str) -> dict:
     base = settings.source_path(dataset)
     tables.ensure_tables(spark)
 
-    apply, rejected, raw_count = build(spark, base, spark.table(settings.ORDER_LINES_TABLE))
+    to_apply, rejected, raw_count = build(spark, base, spark.table(settings.ORDER_LINES_TABLE))
     # The corrections were worked out by reading order_lines, the table the MERGE changes.
     # localCheckpoint() computes them now and cuts that link, so the MERGE's source no
     # longer refers to its own target (Spark 4 can't plan a MERGE whose source does).
-    apply = apply.localCheckpoint()
+    to_apply = to_apply.localCheckpoint()
     rejected = rejected.persist()
-    counts = {"raw": raw_count, "applied": apply.count(), "rejected": rejected.count()}
+    counts = {"raw": raw_count, "applied": to_apply.count(), "rejected": rejected.count()}
     # Checked before the MERGE, so order_lines never shows a set of corrections that doesn't add up.
     if counts["raw"] != counts["applied"] + counts["rejected"]:
         raise ValueError(f"Correction counts do not add up: {counts}. Stopped before writing.")
 
-    apply.createOrReplaceTempView("corrections_to_apply")
+    to_apply.createOrReplaceTempView("corrections_to_apply")
     spark.sql(f"""
         MERGE INTO {settings.ORDER_LINES_TABLE} AS line
         USING corrections_to_apply AS fix
@@ -117,14 +117,14 @@ def run(spark, dataset: str) -> dict:
     """)
     tables.replace_rejected(spark, rejected, SOURCE)
     # The list of what was applied, replaced whole each run, for reconcile.py.
-    apply.withColumn("applied_at", F.current_timestamp()).writeTo(settings.APPLIED_CORRECTIONS_TABLE).using(
+    to_apply.withColumn("applied_at", F.current_timestamp()).writeTo(settings.APPLIED_CORRECTIONS_TABLE).using(
         "iceberg"
     ).createOrReplace()
 
     # Check the MERGE: every applied correction must now be the line's discount, with its reason.
     now_correct = (
         spark.table(settings.ORDER_LINES_TABLE)
-        .join(apply.withColumnRenamed("correction_reason", "expected_reason"), KEYS)
+        .join(to_apply.withColumnRenamed("correction_reason", "expected_reason"), KEYS)
         .filter(
             (F.col("discount_ghs") == F.col("correct_discount_ghs"))
             & (F.col("correction_reason") == F.col("expected_reason"))
@@ -144,7 +144,8 @@ if __name__ == "__main__":
     parser.add_argument("--dataset", choices=settings.DATASETS, default="history")
     args = parser.parse_args()
 
-    with settings.holding_run_lock(f"apply_corrections on {args.dataset}"):
-        spark = settings.get_spark("apply_corrections")
+    with (
+        settings.holding_run_lock(f"apply_corrections on {args.dataset}"),
+        settings.spark_session("apply_corrections") as spark,
+    ):
         print("apply_corrections finished:", run(spark, args.dataset))
-        spark.stop()

@@ -18,7 +18,7 @@ This note records three judgement calls that together decide which sales a promo
 
 1. **A sale belongs to the hour of its earliest purchase event.** `build_promo_performance` places each order there; an order with no purchase event falls back to its order time, so no order is dropped if the clickstream is ever incomplete.
 2. **Revenue is delivered lines only; pending is shown beside it.** In `promo_performance`, `revenue_ghs` is the value of delivered lines (quantity × unit price − discount) and `pending_revenue_ghs` the value of pending lines. Cancelled and returned lines count as neither. `orders` counts orders with a delivered or pending line, so `lift_orders` measures demand and `lift_revenue` delivered value, and the memo says which figure uses which. The memo gives the November rate (about 9 in 10 pending lines later delivered) as context, not as a correction.
-3. **The reseller is kept in the tables but left out of the promotion measures.** Its order lines stay in `order_lines`. `orders`, `revenue_ghs`, `pending_revenue_ghs` and `discount_ghs`, their baselines and the lifts leave it out, and `reseller_orders` and `reseller_revenue_ghs` show what it bought in each promotion's hours. Its id is written once, in `RESELLER_CUSTOMER_IDS` (`build_promo_performance.py`); documents call it the reseller account.
+3. **The reseller is kept in the tables but left out of the promotion measures.** Its order lines stay in `order_lines`. `orders`, `revenue_ghs`, `pending_revenue_ghs` and `discount_ghs`, their baselines and the lifts leave it out, and `reseller_orders` and `reseller_revenue_ghs` show what it bought in each promotion's hours. Its id is written once, in `RESELLER_CUSTOMER_IDS` (`schemas.py`); documents call it the reseller account.
 
 ## Alternatives considered
 
@@ -29,14 +29,14 @@ This note records three judgement calls that together decide which sales a promo
 ## Consequences
 
 - Promotion results describe purchases made inside the window by ordinary shoppers, counted as delivered value, with pending and the reseller each one column away.
-- Costs: the report joins 5 million order lines to the purchase events, which adds to the report stage (97 to 150 s measured for the whole stage), and it depends on the clickstream being complete; totals in `promo_performance` no longer add up to all sales; "revenue" will not match a figure that includes pending orders.
+- Costs: the report joins 5 million order lines to the purchase events, which adds to the report stage (90 to 150 s measured for the whole stage), and it depends on the clickstream being complete; totals in `promo_performance` no longer add up to all sales; "revenue" will not match a figure that includes pending orders.
 - **If this is wrong:** if Finance defines a sale by when the order was recorded, promotion revenue will not match Finance's for the same window; the change is one line in `hourly_orders()` and a report rebuild of about 2 minutes. If pending lines are nearly all delivered, `revenue_ghs` understates late-month promotions, and the correct figure is one addition away. If the reseller does respond to promotions, the lifts understate those promotions, and its columns show by how much.
 
 ## What this survives
 
 - **Three times the volume:** unchanged; the purchase join grows with the data inside the report stage, and the other two rules are a condition and two sums.
 - **An order with several purchase events:** it takes the earliest, so it is counted once.
-- **A new order status, such as `refunded`:** `load_order_lines` rejects any status it does not know, with the reason, so it stops in `rejected_rows` until someone decides which column it belongs in.
+- **A new order status, such as `refunded`:** `load_order_lines` stops before writing when any line has a status it does not know (`tables.stop_on_unknown_values`, limit 0 rows), so nothing changes until someone decides which column the status belongs in and adds it to `schemas.py`.
 - **Months exported again later, as November was:** the latest export is kept, so settled lines move into `revenue_ghs` on the next run.
 - **A second reseller:** add its id to `RESELLER_CUSTOMER_IDS`, or switch to a quantity rule, and rebuild `promo_performance`.
 - **Purchase events lost for a period:** those orders fall back to their order time; `reconcile` reports purchases without an order and orders without a purchase, so the gap shows as a number in the run log.

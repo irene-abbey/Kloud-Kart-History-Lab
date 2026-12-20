@@ -29,21 +29,19 @@ def main() -> None:
 
 def roll_back(args) -> None:
     """Print the current and target snapshots, and roll back only when confirmed."""
-    spark = settings.get_spark("rollback")
     table = settings.CURATED_TABLES[args.table]
-    current = spark.sql(
-        f"SELECT snapshot_id FROM {table}.history WHERE is_current_ancestor ORDER BY made_current_at DESC"
-    )
-    now_on = current.first()["snapshot_id"]
-    print(f"{table} is now on snapshot {now_on}; the rollback would return it to {args.snapshot_id}.")
-    if args.confirm != args.table:
-        print(f"Not confirmed, nothing changed. To roll back, run again with --confirm {args.table}.")
-        spark.stop()
-        return
-    spark.sql(f"CALL {settings.CATALOG}.system.rollback_to_snapshot('{table}', {args.snapshot_id})").show(
-        truncate=False
-    )
-    spark.stop()
+    with settings.spark_session("rollback") as spark:
+        current = spark.sql(
+            f"SELECT snapshot_id FROM {table}.history WHERE is_current_ancestor ORDER BY made_current_at DESC"
+        )
+        now_on = current.first()["snapshot_id"]
+        print(f"{table} is now on snapshot {now_on}; the rollback would return it to {args.snapshot_id}.")
+        if args.confirm != args.table:
+            print(f"Not confirmed, nothing changed. To roll back, run again with --confirm {args.table}.")
+            return
+        spark.sql(f"CALL {settings.CATALOG}.system.rollback_to_snapshot('{table}', {args.snapshot_id})").show(
+            truncate=False
+        )
 
 
 if __name__ == "__main__":

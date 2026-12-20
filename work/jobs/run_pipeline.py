@@ -85,7 +85,7 @@ class RunContext:
 
 def log_stage(
     spark,
-    run: RunContext,
+    ctx: RunContext,
     stage_no: int,
     stage: str,
     status: str,
@@ -96,7 +96,7 @@ def log_stage(
 ) -> None:
     """Append one stage's result to the run log."""
     seconds = (finished - started).total_seconds() if finished else None
-    row = [(run.run_id, stage_no, stage, run.dataset, run.month, status, started, finished, seconds, counts, error)]
+    row = [(ctx.run_id, stage_no, stage, ctx.dataset, ctx.month, status, started, finished, seconds, counts, error)]
     spark.createDataFrame(row, spark.table(settings.RUN_LOG_TABLE).schema).writeTo(settings.RUN_LOG_TABLE).append()
 
 
@@ -127,14 +127,14 @@ def run(
         return run_stages(spark, run_ctx, first, last)
 
 
-def record_without_spark(run: RunContext, stage: str, status: str, when: datetime) -> None:
+def record_without_spark(ctx: RunContext, stage: str, status: str, when: datetime) -> None:
     """Add one line for a stop or failure that run_log could not take, because Spark had already stopped.
 
     If the file cannot be written either, the line is printed instead, so the stop or
     failure itself is never replaced by a file error.
     """
     line = (
-        f"{when:%Y-%m-%d %H:%M:%S} UTC run {run.run_id} ({run.dataset}, {run.month or 'all months'}): "
+        f"{when:%Y-%m-%d %H:%M:%S} UTC run {ctx.run_id} ({ctx.dataset}, {ctx.month or 'all months'}): "
         f"{status} in {stage}"
     )
     try:
@@ -146,20 +146,20 @@ def record_without_spark(run: RunContext, stage: str, status: str, when: datetim
     print(f"Spark had already stopped, so this was written to {settings.STOPPED_RUNS_FILE}, not run_log: {line}")
 
 
-def log_or_record(spark, run: RunContext, stage_no: int, stage: str, status: str, started: datetime, **row) -> bool:
+def log_or_record(spark, ctx: RunContext, stage_no: int, stage: str, status: str, started: datetime, **row) -> bool:
     """Log a stop or failure to run_log, or to STOPPED_RUNS_FILE if Spark is gone. True if run_log took it."""
     try:
-        log_stage(spark, run, stage_no, stage, status=status, started=started, **row)
+        log_stage(spark, ctx, stage_no, stage, status=status, started=started, **row)
     except Exception:  # noqa: BLE001 - Spark may already be gone; recording the outcome matters more
-        record_without_spark(run, stage, status, row.get("finished") or started)
+        record_without_spark(ctx, stage, status, row.get("finished") or started)
         return False
     return True
 
 
-def run_stages(spark, run: RunContext, first: int, last: int) -> bool:
+def run_stages(spark, ctx: RunContext, first: int, last: int) -> bool:
     """The stages from position first to last, logged one by one. Called by run() once it holds the run lock."""
     print(
-        f"Run {run.run_id}: dataset {run.dataset}, {f'month {run.month}' if run.month else 'all months'}, "
+        f"Run {ctx.run_id}: dataset {ctx.dataset}, {f'month {ctx.month}' if ctx.month else 'all months'}, "
         f"stages {', '.join(STAGE_NAMES[first : last + 1])}"
     )
 
@@ -167,32 +167,32 @@ def run_stages(spark, run: RunContext, first: int, last: int) -> bool:
         stage_no = position + 1  # run_log numbers stages from 1
         now = datetime.now(UTC)
         if position < first:
-            log_stage(spark, run, stage_no, stage, status="skipped (--from-stage)", started=now)
+            log_stage(spark, ctx, stage_no, stage, status="skipped (--from-stage)", started=now)
             continue
         if position > last:
-            log_stage(spark, run, stage_no, stage, status="skipped (--to-stage)", started=now)
+            log_stage(spark, ctx, stage_no, stage, status="skipped (--to-stage)", started=now)
             continue
-        if run.month and in_month_run == "skip":
-            log_stage(spark, run, stage_no, stage, status="skipped (month run)", started=now)
+        if ctx.month and in_month_run == "skip":
+            log_stage(spark, ctx, stage_no, stage, status="skipped (month run)", started=now)
             print(f"Stage {stage} skipped: not part of a one-month run.")
             continue
 
         try:
-            month_only = run.month and in_month_run == "month"
-            counts = job(spark, run.dataset, run.month) if month_only else job(spark, run.dataset)
+            month_only = ctx.month and in_month_run == "month"
+            counts = job(spark, ctx.dataset, ctx.month) if month_only else job(spark, ctx.dataset)
         except (KeyboardInterrupt, SystemExit) as stop:
             # Ctrl+C, or a plain kill turned into SystemExit: record where the run stopped. If the
             # same Ctrl+C also stopped Spark, the stop goes to STOPPED_RUNS_FILE instead; the lock
             # is still released by run().
             how = "Ctrl+C" if isinstance(stop, KeyboardInterrupt) else "killed"
-            log_or_record(spark, run, stage_no, stage, f"stopped ({how})", now, finished=datetime.now(UTC))
+            log_or_record(spark, ctx, stage_no, stage, f"stopped ({how})", now, finished=datetime.now(UTC))
             print(f"Stopped during {stage}. Restart with --from-stage {stage} (runbooks/recovery.md, section 7).")
             raise
         except Exception as error:  # noqa: BLE001 - any failure must stop the run and be logged, whatever its type
             traceback.print_exc()
             finished = datetime.now(UTC)
             # Spark itself may have died (an out-of-memory kill); then the failure goes to the file.
-            if log_or_record(spark, run, stage_no, stage, "failed", now, finished=finished, error=short_error(error)):
+            if log_or_record(spark, ctx, stage_no, stage, "failed", now, finished=finished, error=short_error(error)):
                 for later in range(position + 1, len(STAGES)):
                     status = "skipped (--to-stage)" if later > last else "not run (earlier stage failed)"
                     log_stage(spark, run, later + 1, STAGE_NAMES[later], status=status, started=now)
@@ -205,11 +205,11 @@ def run_stages(spark, run: RunContext, first: int, last: int) -> bool:
 
         finished = datetime.now(UTC)
         counts = {name: int(value) for name, value in counts.items()}
-        log_stage(spark, run, stage_no, stage, status="succeeded", started=now, finished=finished, counts=counts)
+        log_stage(spark, ctx, stage_no, stage, status="succeeded", started=now, finished=finished, counts=counts)
         print(f"Stage {stage} succeeded in {(finished - now).total_seconds():.0f}s: {counts}")
 
     stopped_early = f" (stopped after {STAGE_NAMES[last]}, --to-stage)" if last < len(STAGES) - 1 else ""
-    print(f"Run {run.run_id} finished: every stage succeeded{stopped_early}.")
+    print(f"Run {ctx.run_id} finished: every stage succeeded{stopped_early}.")
     return True
 
 

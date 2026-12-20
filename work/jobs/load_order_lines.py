@@ -190,12 +190,19 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Load the order exports into the lake.")
     parser.add_argument("--dataset", choices=settings.DATASETS, default="history")
     parser.add_argument("--month", help="Reprocess one month only, for example 2025-11.")
+    parser.add_argument(
+        "--without-corrections",
+        action="store_true",
+        help="required: reloading order lines puts back the exported discounts and undoes Finance's corrections",
+    )
     args = parser.parse_args()
+    if not args.without_corrections:
+        parser.error(
+            "on its own this stage undoes Finance's corrections on the lines it reloads. Use run_pipeline.py "
+            "(--from-stage load_order_lines), or add --without-corrections and run apply_corrections.py after."
+        )
 
     with settings.holding_run_lock(f"load_order_lines on {args.dataset}"):
-        spark = settings.get_spark("load_order_lines")
-        print("load_order_lines finished:", run(spark, args.dataset, args.month))
-        # Reloading order lines puts back the discounts as exported, which undoes Finance's
-        # corrections on those lines until they are applied again.
-        print("Order lines now hold the exported discounts, without Finance's corrections. Use run_pipeline.py.")
-        spark.stop()
+        with settings.spark_session("load_order_lines") as spark:
+            print("load_order_lines finished:", run(spark, args.dataset, args.month))
+        print("Order lines now hold the exported discounts, without Finance's corrections: run apply_corrections.py.")

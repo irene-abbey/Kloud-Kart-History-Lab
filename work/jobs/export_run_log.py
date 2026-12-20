@@ -18,7 +18,7 @@ import settings
 def main() -> None:
     parser = argparse.ArgumentParser(description="Export run_log rows to Markdown.")
     parser.add_argument("--since", required=True, help="first day to include, for example 2026-12-18 (UTC)")
-    parser.add_argument("--out", required=True, help="the Markdown file to write")
+    parser.add_argument("--out", default="/home/jovyan/work/run_log.md", help="the Markdown file to write")
     args = parser.parse_args()
     since = date.fromisoformat(args.since)  # stops on anything that is not a real date
 

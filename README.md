@@ -38,7 +38,7 @@ Operations: [`runbooks/recovery.md`](runbooks/recovery.md) tells whoever is on c
 6. `build_promo_performance`: the promotion table.
 7. `maintain_tables`: combines small files and expires old table versions. Changes no rows.
 
-Each stage's result goes to the `run_log` table as it finishes. A failed stage stops the run and exits with code 1; `--from-stage` restarts from it. Every stage replaces what it wrote before, so running it twice gives the same result: every complete full and one-month run since 18 December gave the same counts, each checked by `reconcile` (`docs/evidence/run_log_final.md` and `run_log_final_code.md`).
+Each stage's result goes to the `run_log` table as it finishes. A failed stage stops the run and exits with code 1; `--from-stage` restarts from it. Every stage replaces what it wrote before, so running it twice gives the same result (reloading order lines needs `apply_corrections` after it, which the runner always does): every complete full and one-month run since 18 December gave the same counts, each checked by `reconcile` (`docs/evidence/run_log_final.md` and `run_log_final_code.md`). Order lines and corrections check their counts before writing; `load_events` checks its count after writing, because counting the clean events first would read all 107 million a fourth time, so a failed event count leaves the events table written and `reconcile` failing until the stage is rerun (runbooks/recovery.md, section 6).
 
 **Requirement changes during the lab**, both applied to the existing tables by `tables.evolve_tables`, which rewrites no data and leaves every earlier version readable:
 
@@ -68,7 +68,7 @@ spark-submit run_pipeline.py --dataset history
 - One month only: `spark-submit run_pipeline.py --dataset history --month 2025-11`.
 - The 2% practice copy, in its own tables: `KK_NAMESPACE=lake.kloudkart_dev spark-submit run_pipeline.py --dataset dev`.
 - Restart from a failed stage: `--from-stage <stage>`. Rebuild the curated tables only: `--to-stage load_events`.
-- Access while running: JupyterLab at `http://localhost:8888/lab?token=<your JUPYTER_TOKEN>`, the Spark UI at `http://localhost:4040`.
+- Access while running: JupyterLab at `http://localhost:8888`, pasting your `JUPYTER_TOKEN` at the login prompt (a token in the address would stay in the browser history), and the Spark UI at `http://localhost:4040`.
 - Stop the environment: `docker compose down`. Never add `-v`: it deletes the generated data and every curated table.
 - Checking a run, recovering from a failure and rolling a table back: [`runbooks/recovery.md`](runbooks/recovery.md).
 
@@ -83,7 +83,7 @@ Versions: Python and the libraries the jobs import are pinned in `.python-versio
 
 ## Results, full history
 
-- 5,310,290 raw order lines: 5,089,479 curated, 220,811 rejected (November 2025 sent twice).
+- 5,310,290 raw order lines: 5,089,479 curated, 220,811 rejected, all of them November 2025's first export, superseded by the second (data findings, finding 1). A November month run rejects 220,751 of them: exports do not end exactly at midnight (finding 15), so the other 60 superseded lines are dated outside November and belong to the neighbouring months' runs.
 - 107,923,388 raw events: 107,493,310 curated, 430,078 rejected (429,495 repeated copies, 583 outside the history period).
 - 1,891 corrections: 1,884 applied, 7 rejected (5 refunds for orders that don't exist, 2 copies).
 - 74 promotions, 72 with enough data to judge; the 72 took GHS 225.4 million more than the same hours in ordinary weeks against GHS 56.5 million of discounts, with the reseller account set aside (ADR-001).
@@ -91,7 +91,7 @@ Versions: Python and the libraries the jobs import are pinned in `.python-versio
 
 ## Tested on
 
-- **Final code: commit `5cef1b5`** (20 December 2026). A full run `20261220T202019Z` (19 min 41 s) and a one-month run `20261220T204002Z` (3 min 23 s) on its code, made just before it was committed: every stage succeeded, `reconcile` passed with the same counts as every earlier run, and the stops for unknown values and out-of-range prices did not fire on the full history (`docs/evidence/final_commit_runs.txt`). Commits after it change documents and one code comment only.
+- **Final code: commit `5cef1b5`** (20 December 2026). A full run `20261220T202019Z` (19 min 41 s) and a one-month run `20261220T204002Z` (3 min 23 s) on its code, made just before it was committed: every stage succeeded, `reconcile` passed with the same counts as every earlier run, and the stops for unknown values and out-of-range prices did not fire on the full history (`docs/evidence/final_commit_runs.txt`). Commits after it, made after a final review that evening, change no rule or count: names, one shared way for each stage script to start and stop Spark, `load_order_lines` refusing to run on its own without `--without-corrections`, a check that every product has a list price, and `count_loaded` using the same date range as the write. They pass the 50 unit tests and the style checks; no full run was repeated on them.
 - **Timed runs: commit `d69b266`** (20 December 2026). Runs on it, from one command, the first straight after the containers restarted: full runs `20261220T110740Z` (cold), `20261220T112836Z`, `20261220T115022Z` and `20261220T121130Z`, and one-month runs `20261220T123310Z`, `20261220T123612Z` and `20261220T123905Z`. Every stage succeeded, reconcile passed, and the counts matched every earlier run (`docs/evidence/final_runs.txt`, `docs/evidence/run_log_final_code.md`). The 90-day layout query and the task-spread run were taken on the same tables straight afterwards.
 - **After the timed runs**, review commits on 20 December changed code without changing any count of the tables: messages and names, the run lock taken through one context manager, the order-line and correction counts checked before writing, the namespace created with the tables, the reseller id moved to `schemas.py` and checked by `reconcile`, stops for unknown values and out-of-range prices, lift for cart adds and purchases, and `promo_summary.py`. They pass the 50 unit tests and the style checks, and were run on the final code: a full run of the dev copy (`20261220T194936Z`, every stage succeeded, reconcile passed), the history from `reconcile` on (`20261220T195302Z`: reconcile passed with the same counts as every earlier run and 35,637 reseller order lines; 74 promotions rebuilt, 72 reliable), and a one-month rebuild of the promotion table for November 2025 (7 promotions); `docs/evidence/review_runs_2026-12-20.txt`. The load stages on the full history were then rerun on the final commit (first bullet).
 - **Earlier timed runs:** 18 December on commit `1b0f97a`, 19 December on `543cd18` and `8443193`, before the mid-lab change; run ids and times are in `docs/runtime_report.md`, and every history run's stage times up to 19 December in `docs/evidence/run_log_final.md`.

@@ -34,7 +34,7 @@ Three things can make a comparison wrong:
 
 - Every lift compares like with like, and no lift contains another promotion.
 - Costs: promotions early in the history have fewer usable weeks (the first, FS2410A, has none) and are marked unreliable however large they are. Black Fridays lose weeks to flash sales on the same Fridays (BLACKFRI25 kept 2 of 4 on dev). The 30-order threshold is a judgement, not a statistical test.
-- **If this is wrong:** if the 4 weeks before were unusual (for example, the run-up to Christmas), lifts in late December are overstated or understated, and nothing in the table shows it. The thresholds and the number of weeks are constants at the top of `build_promo_performance.py`; changing them and rebuilding the table takes about 2 minutes (97 to 150 s measured).
+- **If this is wrong:** if the 4 weeks before were unusual (for example, the run-up to Christmas), lifts in late December are overstated or understated, and nothing in the table shows it. The thresholds and the number of weeks are constants at the top of `build_promo_performance.py`; changing them and rebuilding the table takes about 2 minutes (90 to 150 s measured).
 
 ## What this survives
 

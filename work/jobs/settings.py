@@ -4,6 +4,7 @@ One place for the data paths, the table names, the history period and the
 Spark session, so no job repeats them.
 """
 
+import contextlib
 import os
 import re
 from contextlib import contextmanager
@@ -66,6 +67,8 @@ MAX_FOLDER_LAG_DAYS = 7
 #   list price, or discounted by more than its value, means prices changed unit or meaning
 #   (pesewas for cedis, a percentage for an amount). Every history line is at its list price
 #   or free, so a share over MAX_OUT_OF_RANGE_SHARE of the loaded lines stops the stage.
+#   1%, not 0: a change of unit or meaning affects nearly every line, so 1% still catches it
+#   at once, while a handful of mispriced lines in a future export does not stop the history (ADR-004).
 MAX_UNKNOWN_VALUE_ROWS = 0
 PRICE_RANGE_FACTOR = 10
 MAX_OUT_OF_RANGE_SHARE = 0.01
@@ -161,6 +164,16 @@ def month_bounds(month: str) -> tuple[str, str]:
 # to disk and take 108 to 110 s; 16 MB took 74 to 82 s over four runs with 0.3 to 0.4 GB spilled
 # (docs/runtime_report.md, tuning step 3; docs/evidence/tuning_experiments.md).
 SHUFFLE_PARTITION_TARGET = "16MB"
+
+
+@contextlib.contextmanager
+def spark_session(app_name: str):
+    """A Spark session for one script, stopped when the script ends, even on an error."""
+    spark = get_spark(app_name)
+    try:
+        yield spark
+    finally:
+        spark.stop()
 
 
 def get_spark(app_name: str) -> SparkSession:
