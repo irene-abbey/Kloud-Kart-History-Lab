@@ -29,7 +29,7 @@ They change one sale, the March 2026 flash sale (FS2603A): 1,884 app order lines
 
 ## Do you need to pay for a cluster?
 
-No. One ordinary computer rebuilds the two years in about 17 minutes and one month in about 2¼. A cheaper tool on Adwoa's laptop also coped, so size is not the problem; I kept the current setup because it keeps every earlier version of the records, which is how the corrections can be shown before and after. At three times today's orders, a larger single computer, not a cluster, should be enough.
+No. One ordinary computer rebuilds the two years in about 17 minutes and one month in about 2 to 2¾. A cheaper tool on Adwoa's laptop also coped, so size is not the problem; I kept the current setup because it keeps every earlier version of the records, which is how the corrections can be shown before and after. At three times today's orders, a larger single computer, not a cluster, should be enough.
 
 ## What I recommend
 

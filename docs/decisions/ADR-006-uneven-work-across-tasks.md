@@ -12,7 +12,7 @@ Spark splits each stage into tasks across 4 CPUs; a stage takes as long as its s
 
 - **Busy keys:** one reseller account is 35.4% of all order value (finding 16); flash sales put a large share of a day's traffic into two hours; Black Friday is one very large day.
 - **Repeated events:** 429,495 event ids arrive twice (finding 3), and keeping one copy of each means ranking copies of the same id.
-- **Uneven files:** the clickstream arrives as 9,199 files of very different sizes (finding 13), and after the mid-lab change the events table held 24 month files of about 69 MB beside 30 day files of about 2.3 MB.
+- **Uneven files:** the clickstream arrives as 9,229 files of very different sizes (finding 13), and after the mid-lab change the events table held 24 month files of about 69 MB beside 30 day files of about 2.3 MB.
 - **Uneven months:** order volume grew from about 2,600 a day to about 4,000, so later months are larger than earlier ones.
 - **Joins with small tables:** products (1,200 rows) and promotions (74) are joined to millions of rows.
 

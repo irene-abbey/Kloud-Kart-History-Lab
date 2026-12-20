@@ -61,7 +61,7 @@ def read_platform(spark, base: str, version: str, files: list, month: str | None
     rows = (
         spark.read.schema(read_schema)
         .option("basePath", f"{base}/clickstream")  # turns the folder names into columns
-        # The folders, not the 9,199 file paths: listing a few hundred folders takes seconds,
+        # The folders, not the 9,229 file paths: listing a few hundred folders takes seconds,
         # checking each file path took 37 s (docs/runtime_report.md, tuning step 2).
         .parquet(*sorted({os.path.dirname(path) for path in files}))
         .withColumn("folder_date", folder_date(version))

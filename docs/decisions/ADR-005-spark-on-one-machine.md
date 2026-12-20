@@ -8,7 +8,7 @@
 
 ## Context
 
-Does this job need distributed processing at today's volume, and at three times it? What was the cheaper alternative, and how did it do? Today's volume: 2.16 GB of compressed Parquet in 9,255 files (9,199 of them clickstream), 107,923,388 event rows and 5,310,290 order lines over 24 months (data_findings.md, finding 13).
+Does this job need distributed processing at today's volume, and at three times it? What was the cheaper alternative, and how did it do? Today's volume: 2.16 GB of compressed Parquet in 9,255 files (9,229 of them clickstream), 107,923,388 event rows and 5,310,290 order lines over 24 months (data_findings.md, finding 13).
 
 ### What was measured
 

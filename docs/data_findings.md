@@ -107,7 +107,7 @@ Every count below comes from the full two-year history generated for cohort `coh
 
 ### 13. The new platform writes thousands of small files
 
-- **What:** from 13 July to 13 October 2025 the new platform wrote 96 small files a day; after that, about one a day. The whole history is 9,255 Parquet files in 2.16 GB (the generator's count), an average of about 230 KB per file; 9,199 of them are clickstream files, the count `load_events` lists.
+- **What:** from 13 July to 13 October 2025 the new platform wrote 96 small files a day; after that, about one a day. The whole history is 9,255 Parquet files in 2.16 GB (the generator's count), an average of about 230 KB per file; 9,229 of them are clickstream files, the count `load_events` lists.
 - **How found:** listing and counting the files, and the generator's own summary. (Folder exploration in the terminal.)
 - **Effect if uncaught:** no effect on the numbers, but reading many small files is slow. This matters for the runtime targets.
 - **Fix:** write the curated tables as fewer, larger files, and compact them in the maintenance job.

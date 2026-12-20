@@ -22,8 +22,8 @@ Each Spark run is identified by its `run_id` (its start time in UTC), so every f
 
 Timed on `d69b266` (20 December 2026): one cold and three warm full runs, then three one-month runs. Then one full run and one month run on the final commit, `5cef1b5`, which adds the review's checks (the count checks before writing, the stops for unknown values and out-of-range prices, the reseller check). Every stage succeeded and `reconcile` passed in each.
 
-- **Full rebuild of the curated history: met.** 16 min 11 s to 17 min 35 s over the five full runs (on `d69b266`: 16 min 41 s to 17 min 35 s, median of the three warm runs 17 min 25 s; on the final commit: 16 min 11 s). Target 20 minutes. Worked out for each full run as its wall-clock time minus its last three stages (`reconcile`, the report and maintenance), so Spark's start-up is included: 1,001 s, 1,045 s, 1,021 s and 1,055 s. The four rebuild stages alone took 983 to 1,037 s.
-- **One month reprocessed: met.** 2 min 7 s to 2 min 42 s over the four month runs (2 min 42 s on the final commit). Target 3 minutes. Worked out the same way, as each month run's wall-clock time minus `reconcile` and the report: 140 s, 127 s and 136 s. On `543cd18`, a month rebuild timed on its own (`--to-stage load_events`) took 2 min 15 s, inside this range.
+- **Full rebuild of the curated history: met.** 16 min 11 s to 17 min 35 s over the five full runs (on `d69b266`: 16 min 41 s to 17 min 35 s, median of the three warm runs 17 min 25 s; on the final commit: 16 min 11 s). Target 20 minutes. Worked out for each full run as its wall-clock time minus its last three stages (`reconcile`, the report and maintenance), so Spark's start-up is included: 1,001 s, 1,045 s, 1,021 s and 1,055 s on `d69b266`, and 971 s on the final commit. The four rebuild stages alone took 956 to 1,037 s.
+- **One month reprocessed: met.** 2 min 7 s to 2 min 42 s over the four month runs (2 min 42 s on the final commit). Target 3 minutes. Worked out the same way, as each month run's wall-clock time minus `reconcile` and the report: 140 s, 127 s and 136 s on `d69b266`, and 162 s on the final commit. On `543cd18`, a month rebuild timed on its own (`--to-stage load_events`) took 2 min 15 s, inside this range.
 - **A whole run, with the checks and the report:** 20 min 55 s cold, then 21 min 47 s, 21 min 8 s and 21 min 41 s warm on `d69b266` (median of the warm runs 21 min 41 s), and 19 min 41 s on the final commit. Over 20 minutes in four runs of five; the checks are kept in every run on purpose.
 - **A whole month run:** 3 min 4 s, 2 min 53 s and 3 min 1 s on `d69b266`, and 3 min 23 s on the final commit. At the edge of 3 minutes, over it in three runs of four.
 - **Peak memory:** 5.92 GiB of the 6 GiB limit, near the end of the first full run (14 December); 5.48 GiB ten minutes into `load_events` on 19 December *(both from `docker stats`, not stored)*. CPU: 300 to 400% (all 4 CPUs) for almost all of `load_events`.
@@ -78,6 +78,8 @@ Every complete run of 18 and 19 December gave the same counts (5,089,479 order l
 - **5% (`scale_005`):** killed (137) after 41.1 s; highest reading 1.995 GiB of 2 GiB, three seconds before it was killed.
 - **100% (`history`):** killed (137) after 23.1 s, before it printed a line; highest reading 1.83 GiB.
 
+Each evidence file starts with Docker's progress lines (`Container ... Creating`), which PowerShell prints as a red `NativeCommandError` because Docker writes them to the error stream; they are not a failure. The exit code on each file's last line is the result.
+
 The same pattern as the first measurement on 14 December (2% in 33 s; 3%, 5% and 100% killed), which was read from the terminal and not stored.
 
 The script loads every file into memory at once, so its memory grows with the data. The largest scale it survives is 2%; at that rate the full history would need roughly 50 GB or more. Even where it runs, its answer is wrong (data_findings.md): it counts November 2025 twice, sees no views or cart adds after July 2025, and counts pending and returned orders as revenue.
@@ -117,7 +119,7 @@ Run 3 was stopped part way through, with the machine shut down during `build_pro
 
 From the event log of run 1 *(not stored)*. `load_events` took 945 of the 1,367 s:
 
-- Listing the 9,199 event file paths: 37 s.
+- Listing the 9,229 event file paths: 37 s.
 - Finding repeated event ids (grouping 108 million ids): 121 s.
 - Collecting the rejected rows (reading everything again, joining, ranking the repeats): 190 s plus 58 s.
 - Writing the table: reading everything a third time (119 s), shuffling all rows so each month is written by one task (219 s, 7.2 GB moved), and writing 24 month files (146 s).
@@ -129,12 +131,12 @@ Every stage's time was close to its total task time divided by 4: the 4 CPUs wer
 **Step 1 (run 2): three changes.**
 
 - *Write events without the shuffle* (Iceberg `distribution-mode=none`, fanout writer). Expected: about 3 to 4 min saved. Result: no saving in `load_events` (955 s), because the writing work moved into the reading tasks. It also wrote 1,197 files instead of 24, which made the promotion report slower (125 s, was 96) and maintenance slower (54 s, was 18). **Reverted.**
-- *Count raw rows from Parquet footers in `reconcile`*, instead of a Spark job over 9,199 files. Result: `reconcile` 150 s, was 207. **Kept.**
+- *Count raw rows from Parquet footers in `reconcile`*, instead of a Spark job over 9,229 files. Result: `reconcile` 150 s, was 207. **Kept.**
 - *Compact only files under 4 MB* in `maintain_tables`, so maintenance never rewrites the large event files. Kept; it prevents a cost rather than saving one.
 
 **Step 2 (runs 3 and 4): two changes in `load_events`.**
 
-- *Read the event folders, not 9,199 file paths.* A few hundred folders list in seconds.
+- *Read the event folders, not 9,229 file paths.* A few hundred folders list in seconds.
 - *Find repeated ids from the `event_id` column only*, before the quality checks, so Spark reads one column for that step instead of all of them.
 - Result: `load_events` 842 to 845 s in two runs, from 945: **about 100 s saved.** On the 2% dev copy, the same changes took a one-month `load_events` from 40 s to 12 s *(not stored)*.
 
