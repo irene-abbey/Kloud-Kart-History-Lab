@@ -32,6 +32,10 @@ DELIVERED = "delivered"
 PENDING = "pending"
 KNOWN_STATUSES = [DELIVERED, PENDING, "cancelled", "returned"]
 KNOWN_CHANNELS = ["web", "app", "whatsapp"]
+# One account buys like a reseller: 35% of all order value and up to 200 units a line, when
+# the next largest customer is 0.1% (finding 16, ADR-001). The promotion report keeps its
+# orders out of the promotion measures, and the reconciliation checks the rule still matches it.
+RESELLER_CUSTOMER_IDS = [100001]
 # An order line is identified by its order and its line number.
 ORDER_LINE_KEYS = ["order_id", "line_no"]
 # The only reason in Finance's list that describes a missing promotion discount (finding 4).
@@ -68,6 +72,8 @@ REASON_LINE_WITHOUT_PROMO = "order line has no promotion code"
 REASON_CORRECTION_TOO_LARGE = "correct discount is larger than the line's value"
 REASON_CONFLICTING_CORRECTIONS = "conflicting corrections for the same order line; none applied"
 REASON_COPY_OF_CORRECTION = "copy of another correction for the same order line"
+# Reasons that mean the source used a value the pipeline does not know (settings.MAX_UNKNOWN_VALUE_ROWS).
+UNKNOWN_VALUE_REASONS = [REASON_UNKNOWN_STATUS, REASON_UNKNOWN_CHANNEL, REASON_UNKNOWN_EVENT_TYPE]
 # Raw event name on either platform -> curated name (finding 2). The only place names are mapped.
 EVENT_TYPE_NAMES = {
     "page_view": "view",

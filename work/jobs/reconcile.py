@@ -17,7 +17,6 @@ copy (data_findings.md, finding 3), so both copies are in the same month.
 
 import argparse
 
-import build_promo_performance
 import pyarrow.parquet as pq
 import schemas
 import settings
@@ -88,7 +87,7 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
         .schema(schemas.spark_schema(schemas.CORRECTION_COLUMNS))
         .csv(corrections_path)
     )
-    # The applied list comes from apply_corrections itself, so a rejected correction
+    # The applied list comes from the corrections stage itself, so a rejected correction
     # whose value happens to match a line is not counted as applied.
     applied = spark.table(settings.APPLIED_CORRECTIONS_TABLE)
     counts["raw_corrections"] = corrections.count()
@@ -129,9 +128,9 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
         0,
     )
 
-    # 6. Reported only, on full runs: purchases and orders that don't meet. A purchase event
+    # 6. On full runs. Reported only: purchases and orders that don't meet (a purchase event
     # without an order line, or an order without a purchase event, is worth knowing but not
-    # wrong by itself.
+    # wrong by itself). Checked: the reseller rule still matches its account.
     if not month:
         purchase = schemas.EVENT_TYPE_NAMES["purchase"]
         purchases = events.filter(F.col("event_type") == purchase).select("order_id").distinct()
@@ -139,9 +138,14 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
         counts["purchases_without_order"] = purchases.join(order_ids, "order_id", "left_anti").count()
         counts["orders_without_purchase"] = order_ids.join(purchases, "order_id", "left_anti").count()
         # The reseller rule matches customers by id (ADR-001). If ids were ever re-keyed, it would
-        # silently match no one, so its order lines are reported every full run: 0 means it broke.
-        reseller = F.col("customer_id").isin(build_promo_performance.RESELLER_CUSTOMER_IDS)
+        # silently match no one and the reseller's bulk orders would flow into every promotion.
+        reseller = F.col("customer_id").isin(schemas.RESELLER_CUSTOMER_IDS)
         counts["reseller_order_lines"] = orders.filter(reseller).count()
+        if counts["reseller_order_lines"] == 0:
+            raise ValueError(
+                "No order line belongs to the reseller account (schemas.RESELLER_CUSTOMER_IDS): the reseller "
+                "rule matches no one, so its bulk orders would count as promotion sales. Check the id (ADR-001)."
+            )
 
     if failures:
         raise ValueError("Reconciliation failed: " + "; ".join(failures) + ".")

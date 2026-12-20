@@ -58,6 +58,18 @@ HISTORY_END = "2026-10-01"
 # checks every event against this limit and stops if one is later.
 MAX_FOLDER_LAG_DAYS = 7
 
+# A source that changes meaning without changing its schema (Drill 2's quiet case) would
+# otherwise reach rejected_rows or the tables while the run reports success:
+# - a status, channel or event type the pipeline does not know means the source added one.
+#   None exist in the history, so any such row stops the load stage before it writes.
+# - an order line priced more than PRICE_RANGE_FACTOR times above or below its product's
+#   list price, or discounted by more than its value, means prices changed unit or meaning
+#   (pesewas for cedis, a percentage for an amount). Every history line is at its list price
+#   or free, so a share over MAX_OUT_OF_RANGE_SHARE of the loaded lines stops the stage.
+MAX_UNKNOWN_VALUE_ROWS = 0
+PRICE_RANGE_FACTOR = 10
+MAX_OUT_OF_RANGE_SHARE = 0.01
+
 # Every source uses the same clock, UTC, which is also Ghana time (data_findings.md,
 # what looked wrong but isn't). Set explicitly so results don't depend on the machine.
 SESSION_TIME_ZONE = "UTC"

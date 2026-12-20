@@ -1,0 +1,28 @@
+Runs on the final code, 20 December 2026, after the review commits. Stage lines copied from the
+terminal; commands run inside the Spark container from ~/work/jobs.
+
+KK_NAMESPACE=lake.kloudkart_dev spark-submit run_pipeline.py --dataset dev
+Run 20261220T194936Z: dataset dev, all months, stages load_reference, load_order_lines, apply_corrections, load_events, reconcile, build_promo_performance, maintain_tables
+Stage load_reference succeeded in 7s: {'products': 1200, 'promotions': 74}
+Stage load_order_lines succeeded in 30s: {'raw': 106023, 'loaded': 101727, 'rejected': 4296}
+Stage apply_corrections succeeded in 9s: {'raw': 35, 'applied': 28, 'rejected': 7}
+Stage load_events succeeded in 87s: {'raw': 2165073, 'loaded': 2156785, 'rejected': 8288}
+Stage reconcile succeeded in 14s: {'raw_orders': 106023, 'raw_events': 2165073, 'order_lines_plus_rejected': 106023, 'events_plus_rejected': 2165073, 'raw_corrections': 35, 'corrections_applied_plus_rejected': 35, 'applied_corrections_not_in_order_lines': 0, 'corrected_lines_not_in_applied': 0, 'repeated_order_line_keys': 0, 'repeated_event_ids': 0, 'order_lines_unknown_product': 0, 'order_lines_unknown_promo_code': 0, 'promo_lines_zero_discount': 0, 'purchases_without_order': 0, 'orders_without_purchase': 0, 'reseller_order_lines': 703}
+Stage build_promo_performance succeeded in 25s: {'promotions': 74, 'reliable': 2, 'unreliable': 72}
+Stage maintain_tables succeeded in 14s: {'files_before': 842, 'files_after': 762, 'snapshots_before': 167, 'snapshots_after': 174, 'manifest_lists_deleted': 0}
+Run 20261220T194936Z finished: every stage succeeded.
+
+spark-submit run_pipeline.py --dataset history --from-stage reconcile
+Run 20261220T195302Z: dataset history, all months, stages reconcile, build_promo_performance, maintain_tables
+Stage reconcile succeeded in 111s: {'raw_orders': 5310290, 'raw_events': 107923388, 'order_lines_plus_rejected': 5310290, 'events_plus_rejected': 107923388, 'raw_corrections': 1891, 'corrections_applied_plus_rejected': 1891, 'applied_corrections_not_in_order_lines': 0, 'corrected_lines_not_in_applied': 0, 'repeated_order_line_keys': 0, 'repeated_event_ids': 0, 'order_lines_unknown_product': 0, 'order_lines_unknown_promo_code': 0, 'promo_lines_zero_discount': 0, 'purchases_without_order': 0, 'orders_without_purchase': 0, 'reseller_order_lines': 35637}
+Stage build_promo_performance succeeded in 96s: {'promotions': 74, 'reliable': 72, 'unreliable': 2}
+Stage maintain_tables succeeded in 21s: {'files_before': 871, 'files_after': 765, 'snapshots_before': 680, 'snapshots_after': 689, 'manifest_lists_deleted': 0}
+Run 20261220T195302Z finished: every stage succeeded.
+
+spark-submit run_pipeline.py --dataset history --month 2025-11 --from-stage build_promo_performance
+(the Run lines were filtered out by a mistyped grep pattern; the stage lines follow)
+Stage build_promo_performance succeeded in 33s: {'promotions_rebuilt': 7, 'reliable': 7, 'unreliable': 0}
+Stage maintain_tables skipped: not part of a one-month run.
+
+On the dev copy, 72 of 74 promotions are unreliable: a 2% copy has too few orders per
+promotion (under the MIN_ORDERS threshold), as on every earlier dev run.

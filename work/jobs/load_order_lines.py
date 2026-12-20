@@ -122,6 +122,29 @@ def split_latest(rows: DataFrame) -> tuple[DataFrame, DataFrame]:
     return clean, rejected
 
 
+def out_of_range(lines: DataFrame, products: DataFrame) -> DataFrame:
+    """The lines priced more than PRICE_RANGE_FACTOR times above or below their product's list
+    price, or discounted by more than their value: prices that have changed unit or meaning."""
+    factor = settings.PRICE_RANGE_FACTOR
+    price, listed = F.col("unit_price_ghs"), F.col("list_price_ghs")
+    return lines.join(products.select("product_id", "list_price_ghs"), "product_id", "left").filter(
+        (price > listed * factor)
+        | ((price > 0) & (price * factor < listed))
+        | (F.col("discount_ghs") > price * F.col("quantity"))
+    )
+
+
+def stop_on_prices_out_of_range(clean: DataFrame, products: DataFrame, loaded: int) -> None:
+    """Stop before writing if more than MAX_OUT_OF_RANGE_SHARE of the lines are out of range."""
+    found = out_of_range(clean, products).count()
+    if found > settings.MAX_OUT_OF_RANGE_SHARE * loaded:
+        raise ValueError(
+            f"{found} of {loaded} order lines are priced over {settings.PRICE_RANGE_FACTOR} times away from their "
+            "product's list price, or discounted by more than their value: prices may have changed unit or "
+            "meaning. Stopped before writing; see runbooks/recovery.md, section 8."
+        )
+
+
 def build(spark, base: str, month: str | None = None):
     """Return (clean order lines, rejected rows, raw row count) for all months or one month."""
     exported = read_exports(spark, base)
@@ -149,6 +172,8 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
     # Checked before writing, so a table that doesn't add up is never visible.
     if counts["raw"] != counts["loaded"] + counts["rejected"]:
         raise ValueError(f"Order line counts do not add up: {counts}. Stopped before writing.")
+    tables.stop_on_unknown_values(rejected, "order lines")
+    stop_on_prices_out_of_range(clean, spark.table(settings.PRODUCTS_TABLE), counts["loaded"])
 
     # Replaces the run's month (or the whole history) and leaves the other months alone.
     # Reloaded lines carry no correction until apply_corrections runs.

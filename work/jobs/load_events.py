@@ -244,6 +244,7 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
     rejected_count = rejected.count()
     if rejected_count == raw_count:
         raise ValueError(f"No events passed the checks for {month or 'the whole history'}. Stopped before writing.")
+    tables.stop_on_unknown_values(rejected, "events")
 
     # Replaces the run's month (or the whole history) and leaves the other months alone.
     clean.writeTo(settings.EVENTS_TABLE).overwrite(tables.time_range("event_ts", month))

@@ -10,6 +10,7 @@ whole on every run (createOrReplace), so their shape is the select in the job th
 builds them.
 """
 
+import schemas
 import settings
 from pyspark.sql import Column, DataFrame
 from pyspark.sql import functions as F
@@ -146,6 +147,22 @@ def time_range(column: str, month: str | None) -> Column:
 
 # The columns every job hands to replace_rejected, in this order.
 REJECTED_COLUMNS = ("record_month", "reason", "record")
+
+
+def stop_on_unknown_values(rejected: DataFrame, what: str) -> None:
+    """Stop before writing if rows were rejected for a value the pipeline does not know.
+
+    A new status, channel or event type in the source would otherwise only add rows to
+    rejected_rows while the run reports success (settings.MAX_UNKNOWN_VALUE_ROWS).
+    """
+    found = rejected.filter(F.col("reason").isin(schemas.UNKNOWN_VALUE_REASONS)).groupBy("reason").count().collect()
+    total = sum(row["count"] for row in found)
+    if total > settings.MAX_UNKNOWN_VALUE_ROWS:
+        detail = ", ".join(f"{row['count']} with {row['reason']}" for row in found)
+        raise ValueError(
+            f"{total} {what} carry a value the pipeline does not know ({detail}): the source has probably "
+            "added one. Stopped before writing; see runbooks/recovery.md, section 8."
+        )
 
 
 def rejected_rows(*parts: DataFrame, reason_column: str = "reason") -> DataFrame:

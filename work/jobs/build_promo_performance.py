@@ -9,6 +9,8 @@ Decisions (each recorded in an ADR):
   orders counts orders with a delivered or pending line, so lift_orders measures
   demand and lift_revenue measures delivered value: the two describe different
   groups of orders on purpose (ADR-001).
+- Lift is worked out for each step of the funnel against the baseline: views, cart adds,
+  purchases, orders and revenue.
 - The baseline is the same hours on the same weekday in the 4 weeks before the promotion.
   A baseline week is left out if any of its hours falls before the history, on 12 or 13 July
   2025 (finding 9), or inside another promotion that covers the same products, so the
@@ -44,11 +46,9 @@ VIEW = schemas.EVENT_TYPE_NAMES["page_view"]
 CART_ADD = schemas.EVENT_TYPE_NAMES["cart_add"]
 PURCHASE = schemas.EVENT_TYPE_NAMES["purchase"]
 MEASURES = ["views", "cart_adds", "purchases", "orders", "revenue_ghs", "pending_revenue_ghs", "discount_ghs"]
-# One account buys like a reseller: 35% of all order value and up to 200 units a line, when
-# the next largest customer is 0.1% (finding 16, ADR-001). Its orders are left out of the measures
-# above, so one bulk order cannot make a promotion look like a success, and reported on
-# their own in the promotion's window.
-RESELLER_CUSTOMER_IDS = [100001]
+# The reseller account (schemas.RESELLER_CUSTOMER_IDS) is left out of the measures above, so one
+# bulk order cannot make a promotion look like a success, and reported on its own in the
+# promotion's window.
 RESELLER_MEASURES = ["reseller_orders", "reseller_revenue_ghs"]
 # Orders are stamped up to about an hour after their purchase event (finding 5). A one-month
 # run reads a day either side of the hours it needs, so every order meets its purchase event.
@@ -81,7 +81,7 @@ def hourly_orders(order_lines: DataFrame, events: DataFrame, products: DataFrame
         .join(products.select("product_id", "category"), "product_id", "left")
         .withColumn("hour", F.date_trunc("hour", F.coalesce("purchase_ts", "order_ts")))
         # Guests have no customer id; they are ordinary shoppers, so a missing id is not the reseller.
-        .withColumn("reseller", F.coalesce(F.col("customer_id").isin(RESELLER_CUSTOMER_IDS), F.lit(False)))
+        .withColumn("reseller", F.coalesce(F.col("customer_id").isin(schemas.RESELLER_CUSTOMER_IDS), F.lit(False)))
         .withColumn("delivered", F.col("status") == schemas.DELIVERED)
         .withColumn("pending", F.col("status") == schemas.PENDING)
     )
@@ -278,6 +278,8 @@ def build(
         .fillna(0, subset=["baseline_weeks"])
         .withColumn("view_to_purchase", F.when(F.col("views") > 0, F.round(F.col("purchases") / F.col("views"), 4)))
         .withColumn("lift_views", lift("views"))
+        .withColumn("lift_cart_adds", lift("cart_adds"))
+        .withColumn("lift_purchases", lift("purchases"))
         .withColumn("lift_orders", lift("orders"))
         .withColumn("lift_revenue", lift("revenue_ghs"))
         .withColumn("reliability_note", F.when(too_few != "", too_few))
@@ -301,10 +303,14 @@ def build(
             F.col("reseller_revenue_ghs").cast(REPORT_MONEY).alias("reseller_revenue_ghs"),
             "baseline_weeks",
             F.round("baseline_views", 1).alias("baseline_views"),
+            F.round("baseline_cart_adds", 1).alias("baseline_cart_adds"),
+            F.round("baseline_purchases", 1).alias("baseline_purchases"),
             F.round("baseline_orders", 1).alias("baseline_orders"),
             F.col("baseline_revenue_ghs").cast(REPORT_MONEY).alias("baseline_revenue_ghs"),
             F.col("baseline_pending_revenue_ghs").cast(REPORT_MONEY).alias("baseline_pending_revenue_ghs"),
             "lift_views",
+            "lift_cart_adds",
+            "lift_purchases",
             "lift_orders",
             "lift_revenue",
             "reliable",

@@ -6,6 +6,8 @@ from decimal import Decimal
 import build_promo_performance as bpp
 import schemas
 
+RESELLER = schemas.RESELLER_CUSTOMER_IDS[0]
+
 
 def at(hour):
     return datetime(2025, 11, 28, hour, tzinfo=UTC)
@@ -41,7 +43,17 @@ def test_reseller_orders_are_reported_apart_from_the_promotion_measures(spark):
     lines = spark.createDataFrame(
         [
             ("retail", 1, 7, 1, 2, Decimal("100.00"), Decimal("10.00"), sale, "delivered"),
-            ("bulk", 1, bpp.RESELLER_CUSTOMER_IDS[0], 1, 150, Decimal("100.00"), Decimal("0.00"), sale, "delivered"),
+            (
+                "bulk",
+                1,
+                schemas.RESELLER_CUSTOMER_IDS[0],
+                1,
+                150,
+                Decimal("100.00"),
+                Decimal("0.00"),
+                sale,
+                "delivered",
+            ),
             ("guest", 1, None, 1, 1, Decimal("50.00"), Decimal("0.00"), sale, "delivered"),
         ],
         "order_id string, line_no int, customer_id long, product_id int, quantity int, "

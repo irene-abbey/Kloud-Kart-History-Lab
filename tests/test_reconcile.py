@@ -73,3 +73,10 @@ def test_a_failed_reconcile_ends_the_run_failed(spark, small_lake):
     succeeded = run_pipeline.run_stages(spark, RUN, 0, 0)
     assert succeeded is False  # run_pipeline.py then exits with code 1
     assert logged == [("reconcile", "failed")]
+
+
+def test_a_reseller_rule_that_matches_no_one_stops_reconcile(spark, small_lake, monkeypatch):
+    small_lake.setattr(reconcile, "raw_parquet_rows", raw_rows(orders=2, events=2))
+    monkeypatch.setattr(schemas, "RESELLER_CUSTOMER_IDS", [999])
+    with pytest.raises(ValueError, match="reseller rule matches no one"):
+        reconcile.run(spark, "history")

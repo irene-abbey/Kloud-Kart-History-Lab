@@ -16,7 +16,7 @@ Checked records of two years of orders and app activity for Adwoa to use, and on
 
 Flash sales bring in far more than they give away. Across the 72 promotions with enough history to judge, ordinary shoppers spent 225 million cedis more than in the same hours of ordinary weeks, after discounts, against 57 million cedis of discounts: about 4 cedis of extra takings per cedi of discount, or closer to 3 if Finance confirms the unrecorded discounts below.
 
-- **Every flash sale beat an ordinary week:** about 10 to 30 times the usual orders, depending on the category.
+- **Every flash sale beat an ordinary week,** with at least 7.7 times the usual orders; the typical sale took about 10 to 30 times, depending on the category.
 - **Appliances gain the most:** about 30 times the usual orders; 165 million cedis extra for 37 million in discounts, over 18 sales.
 - **Phones and accessories gain the least:** about 10 times the usual orders, and the least extra per cedi of discount (37 million for 12 million, over 13 sales).
 - **Black Friday is the weakest for its size:** about 2.5 times an ordinary Friday's orders over a whole day.
@@ -41,6 +41,6 @@ No. One ordinary computer rebuilds the two years in about 17 minutes and one mon
 ## What I could not stand behind
 
 - **Black Friday 2024:** 2.8 million cedis delivered against 4.0 million on an ordinary Friday, with 7.6 million still pending when the records were sent: a gap in the records, not a result.
-- **Pending orders:** 45 million cedis across the promotions. The figures above count delivered orders only, so they are the cautious figure.
+- **Pending orders:** 45 million cedis across the promotions. The figures above count delivered orders only, so they are the cautious figure: in November 2025, the one month sent twice, about 9 in 10 pending orders were later delivered.
 - **Whether sales only move purchases earlier:** this comparison covers the sale hours only.
 - **Two October 2024 promotions** (FS2410A and FS2410B): too little history before them to compare.
