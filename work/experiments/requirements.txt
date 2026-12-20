@@ -1,0 +1,3 @@
+# Extra libraries for the experiments, on top of ../../requirements.txt.
+# duckdb_alternative.py installs this into the throwaway Pandas container.
+duckdb==1.4.0

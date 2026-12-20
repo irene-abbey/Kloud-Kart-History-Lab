@@ -16,6 +16,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "jobs"))
 
+import evidence
 import settings
 import ui_metrics
 from pyspark.sql import functions as F
@@ -67,8 +68,7 @@ def main() -> None:
                 f"median ({m['most_uneven_stage']})"
             )
             print(lines[-1], flush=True)
-    with open(args.out, "a", encoding="utf-8") as handle:
-        handle.write("\n".join(lines) + "\n\n")
+    evidence.add_block(args.out, lines)
     spark.stop()
 
 

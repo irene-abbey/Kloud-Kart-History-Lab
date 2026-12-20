@@ -101,7 +101,8 @@ TABLE_DDLS = [ORDER_LINES_DDL, EVENTS_DDL, REJECTED_ROWS_DDL, RUN_LOG_DDL]
 
 
 def ensure_tables(spark) -> None:
-    """Create any curated table that doesn't exist yet, and bring older ones to the current shape."""
+    """Create the namespace and any curated table that doesn't exist yet, and bring older ones to the current shape."""
+    spark.sql(f"CREATE NAMESPACE IF NOT EXISTS {settings.NAMESPACE}")
     for ddl in TABLE_DDLS:
         spark.sql(ddl)
     evolve_tables(spark)

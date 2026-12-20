@@ -16,6 +16,7 @@ A dev run was stopped while `load_events` was writing the curated `events` table
 - **Next minutes** Runbook section 7, step 3: `table_history.py events` showed no commit between the last good one (22:21:54, the maintenance of the recovery run) and the run's start, and none during it (`docs/evidence/drill1_rehearsal_events_history.txt`). The stopped write never became a version.
 - **Then** Section 7, step 5: `remove_orphan_files.py` listed 23 files, 30.2 MB, one in each of 23 month folders, all from the stopped write; `--delete` removed them; the next listing found 0 (`docs/evidence/orphans_dev.txt`).
 - **22:36:32** Run `20261219T223632Z`, `--from-stage load_events`: 2,165,073 raw events, 2,156,785 loaded, 8,288 rejected, the same as every earlier dev run; `reconcile` passed every check.
+- **22:47:06** Run `20261219T224706Z`, a one-month run of November 2025 on the dev copy, not part of the drill. Its `load_events` wrote November's 93,531 events as 30 day files in place of 1 month file: that is the version made at 22:47:58 in the evidence, listed because the table history was read after it (the run_log rows are in the same evidence file).
 
 ## What the runbook got right
 

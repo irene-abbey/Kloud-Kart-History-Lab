@@ -16,12 +16,12 @@ Every run is in the 4-CPU, 6 GB Spark container or the analyst's 2-CPU, 2 GB con
 
 - **Pandas, Adwoa's script, 2 GB:** finished at 2% of the history in 33 s; killed for running out of memory at 3% (after 96 s), 5% and 100%. Read from the terminal on 14 December; not stored.
 - **DuckDB 1.4.0, the same 2 GB container, memory limit 1 GB** (`docs/evidence/duckdb_results.md`, `work/experiments/duckdb_alternative.py`):
-  - Adwoa's report done properly (both platforms' names, repeats once, latest export, delivered revenue), today's volume: **172 s**, all 74 promotions. At three times the volume: **failed, out of memory** inside its 1 GB limit.
-  - Cleaning every event and writing it as Parquet, the heaviest part of the rebuild: **224 s** for 107,493,310 events at today's volume, **673 s** for 322,479,930 at three times; peak memory 1.69 and 1.86 GB.
+  - Adwoa's report done properly (both platforms' names, repeats once, latest export, delivered revenue), today's volume: **172 s**, all 74 promotions. At three times the volume: **failed, out of memory** after 5 s inside its 1 GB limit, although a spill folder was set.
+  - Cleaning every event and writing it as Parquet, the heaviest part of the rebuild: **224 s** for 107,493,310 events at today's volume, **673 s** for 322,479,930 at three times; highest memory the process had used by the end of each job, 1.69 GB after the first and 1.86 GB after the second. The four jobs ran one after another in one process, and this reading (`ru_maxrss`) only ever rises, so each figure is the highest up to that point, not that job's own peak.
   - A first attempt with a 1.5 GB limit was killed by the container at today's volume: the limit has to leave room for everything outside it.
-- **Spark, the pipeline, 6 GB:** the curated history rebuilt in 16 min 23 s to 17 min 17 s (the four rebuild stages, four runs) and a whole run with every check in 20 min 55 s to 21 min 47 s; one month rebuilt in about 2 minutes, and a whole month run in 2 min 53 s to 3 min 4 s (final runs, `docs/evidence/final_runs.txt`).
+- **Spark, the pipeline, 6 GB:** the curated history rebuilt in 16 min 41 s to 17 min 35 s (four runs; wall-clock time less the stages after the rebuild) and a whole run with every check in 20 min 55 s to 21 min 47 s; one month rebuilt in 2 min 7 s to 2 min 20 s, and a whole month run in 2 min 53 s to 3 min 4 s (final runs, `docs/evidence/final_runs.txt`).
 
-The DuckDB jobs do less than the pipeline: no Finance corrections, no reseller rule, no rejected rows kept, no checks, and no table with versions. Their figures are close to the pipeline's, not equal, and the times compare engines, not finished products.
+The DuckDB jobs do less than the pipeline: no Finance corrections, no reseller rule, no rejected rows kept, no checks, no schema contract on the raw files, and no table with versions. Against `promo_performance` (`docs/evidence/duckdb_vs_pipeline.txt`): the views are identical, 5,548,101 in both, so the two clean the events the same way. DuckDB counted 174,414 orders and GHS 341.1 million delivered; the pipeline has 193,878 orders and GHS 244.1 million without the reseller account, and 194,720 orders and GHS 378.0 million with it added back. DuckDB is lower mainly because it times orders by `order_ts`, which is an hour late for app orders from March 2025 to April 2026 (data_findings.md, finding 5), so part of each sale's app orders falls outside its window; the pipeline times a sale by the purchase event (ADR-001). Finance's corrections move the pipeline's figure by only GHS 0.3 million. How the GHS 36.9 million gap splits between these was not measured. The times compare engines, not finished products.
 
 ## Decision
 
@@ -45,7 +45,7 @@ The DuckDB jobs do less than the pipeline: no Finance corrections, no reseller r
 
 ### At three times today's volume
 
-- **DuckDB, measured:** cleaning the events takes 673 s on the 2 GB laptop; the report runs out of memory there. A laptop with more memory is the cheap fix for the report.
+- **DuckDB, measured:** cleaning the events takes 673 s on the 2 GB laptop; the report runs out of memory there. A machine with more memory might run it; that was not tested.
 - **Spark, estimated:** the work is limited by CPU and grows roughly in line with the rows (all 4 CPUs busy through `load_events`; docs/runtime_report.md), so on this machine a rebuild would take about three times as long, missing 20 minutes. Spark's memory is set by its configuration, not the data, and it spills the rest to disk, so disk, not memory, is the limit to check.
 
 ### Flip point

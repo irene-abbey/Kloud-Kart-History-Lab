@@ -1,6 +1,7 @@
-Output of `KK_NAMESPACE=lake.kloudkart_dev spark-submit table_history.py events`, run at 22:47 UTC on 19 December 2026,
-after the rehearsal run 20261219T222857Z (started 22:28:57, stopped during load_events) and its recovery run
-20261219T223632Z (started 22:36:32). Newest first. No version was made between 22:21:54 and 22:38:08.
+Output of `KK_NAMESPACE=lake.kloudkart_dev spark-submit table_history.py events`, run on 19 December 2026 after 22:48 UTC,
+after the rehearsal run 20261219T222857Z (started 22:28:57, stopped during load_events), its recovery run
+20261219T223632Z (started 22:36:32), and the one-month run 20261219T224706Z (November 2025, not part of the drill),
+whose load_events made the 22:47:58 version. Newest first. No version was made between 22:21:54 and 22:38:08.
 
 |made_current_at        |snapshot_id        |operation|added  |deleted|files_added|files_removed|total  |
 |2026-12-19 22:47:58.827|3868551730450426348|overwrite|93531  |93531  |30         |1            |2156785|
@@ -8,3 +9,17 @@ after the rehearsal run 20261219T222857Z (started 22:28:57, stopped during load_
 |2026-12-19 22:38:08.224|5424096034955617391|overwrite|2156785|2156785|24         |24           |2156785|
 |2026-12-19 22:21:54.066|2823526704736025772|replace  |NULL   |NULL   |NULL       |NULL         |2156785|
 |2026-12-19 22:21:11.867|5306556779262533032|overwrite|2156785|2156785|24         |24           |2156785|
+
+The dev run_log rows from 22:37 to 22:50 (query of 20 December 2026), showing which run made each later version:
+
+|run_id          |stage                  |month  |status             |started_at                |
+|20261219T223632Z|reconcile              |NULL   |succeeded          |2026-12-19 22:38:12.252472|
+|20261219T223632Z|build_promo_performance|NULL   |succeeded          |2026-12-19 22:38:21.35977 |
+|20261219T223632Z|maintain_tables        |NULL   |succeeded          |2026-12-19 22:38:40.340782|
+|20261219T224706Z|load_reference         |2025-11|succeeded          |2026-12-19 22:47:09.919064|
+|20261219T224706Z|load_order_lines       |2025-11|succeeded          |2026-12-19 22:47:19.33235 |
+|20261219T224706Z|apply_corrections      |2025-11|succeeded          |2026-12-19 22:47:39.95708 |
+|20261219T224706Z|load_events            |2025-11|succeeded          |2026-12-19 22:47:47.693367|
+|20261219T224706Z|reconcile              |2025-11|succeeded          |2026-12-19 22:48:00.377548|
+|20261219T224706Z|build_promo_performance|2025-11|succeeded          |2026-12-19 22:48:05.309787|
+|20261219T224706Z|maintain_tables        |2025-11|skipped (month run)|2026-12-19 22:48:14.994902|

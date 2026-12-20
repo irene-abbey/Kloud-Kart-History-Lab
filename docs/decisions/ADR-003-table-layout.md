@@ -28,19 +28,19 @@
 
 ## Measured
 
-All in `docs/evidence/layout_experiments.md`, from `work/experiments/layout_experiment.py`, median of three runs. Bytes scanned are the compressed size of the columns the query reads in the files it opens, from the files' own footers (the Spark UI does not report bytes for Iceberg tables).
+All in `docs/evidence/layout_experiments.md`, from `work/experiments/layout_experiment.py`, run on 20 December 2026 after the final runs: one untimed warm-up run, then the median of three timed runs. The two layouts are compared on the same table and the same dates: the snapshot of `events` in month files made just before the mid-lab change (19 December, 19:13), and the table now, in day files. Bytes scanned are the compressed size of the columns the query reads in the files it opens, from the files' own footers (the Spark UI does not report bytes for Iceberg tables).
 
-- **Day against month partitions, one day of Adwoa's question** (events by day, category and type), on the history table while it held both layouts: a day in month files opened one 69 MB file, scanned 25.3 MB and read 4,474,988 rows in 0.97 s; a day in day files scanned 0.8 MB and read 158,951 rows in 0.47 s.
-- **The last 90 days:** on month files, 3 files, 88.2 MB scanned, 16,352,781 rows, 3.33 s; on day files, 90 files, 79.0 MB scanned, 16,035,961 rows, 3.23 s. For 90 days the gain is small (about 10% fewer bytes, the same time), because three whole months are close to 90 days; the gain is for questions about single days, 32 times fewer bytes.
-- **Compression, one month of events (4,670,547 rows) as 4 files:** zstd 75.6 MB on disk, written in 3.8 s, read in 0.58 s; gzip 77.3 MB, 5.8 s, 0.64 s; snappy 104.5 MB, 4.1 s, 0.72 s; uncompressed 191.6 MB, 7.1 s, 0.86 s.
-- **File count, the same month in zstd:** 4 files of 23.3 MB read in 0.97 s and 64 files of 1.6 MB in 0.92 s, but 1,024 files of 0.1 MB took 1.96 s: below about a megabyte, opening files costs more than reading them (finding 13).
+- **Day against month partitions, one day of Adwoa's question** (events by day, category and type), 15 October 2025: in month files, one file opened, 25.3 MB scanned, 4,474,988 rows read, 1.08 s; in day files, one file, 1.0 MB, 224,378 rows, 0.36 s. About 25 times fewer bytes and 20 times fewer rows.
+- **The last 90 days, 3 July to 30 September 2026:** in month files, 3 files, 88.2 MB scanned, 16,352,781 rows, 2.77 s; in day files, 90 files, 79.0 MB, 16,035,961 rows, 2.48 s. For 90 days the gain is small (about 10% fewer bytes and time), because three whole months are close to 90 days; the gain is for questions about single days.
+- **Compression, one month of events (4,670,547 rows) as 4 files:** zstd 75.6 MB on disk, written in 5.5 s, read in 0.74 s; gzip 77.3 MB, 6.7 s, 0.61 s; snappy 104.5 MB, 5.5 s, 0.63 s; uncompressed 191.6 MB, 7.0 s, 0.72 s. The read times are all within 0.61 to 0.74 s, and each codec's own three runs spread by up to 0.2 s, so they do not separate the codecs; size and write time do. (An earlier run of 19 December put zstd fastest to read, 0.58 s: the order of the read times is not stable.)
+- **File count, the same month in zstd:** 64 files of 1.6 MB read in 0.82 s; 1,024 files of 0.1 MB took 1.93 s and 34 tasks, and scanned 8.3 MB against 6.6 MB, because every small file repeats its own column headers and statistics: below about a megabyte, opening files costs more than reading them (finding 13). 4 files of 23.3 MB gave a median of 1.83 s, but its runs spread from 1.08 to 2.18 s (0.97 s on 19 December), so 4 against 64 files is not separated by this test.
 
 ## Alternatives considered
 
-- **Keep events by month.** Rejected after the change: a question about one day reads the whole month, 32 times the bytes of its day (measured above).
+- **Keep events by month.** Rejected after the change: a question about one day reads the whole month, about 25 times the bytes of its day (measured above).
 - **Order lines by day as well.** Rejected: about 7,000 lines a day would make 730 very small files, and every check that reads the whole table would pay for opening them. A month of order lines (about 210,000 rows) is read in well under a second.
 - **Events by day and category.** Rejected: category is not on the event, and four pieces per day would make files four times smaller for a filter the product join already gives.
-- **Snappy or gzip.** Rejected: snappy files are 38% larger than zstd and read no faster; gzip is as small but slower to write (measured above).
+- **Snappy or gzip.** Rejected: snappy files are 38% larger than zstd, and gzip is as small but slower to write; neither reads measurably faster (measured above).
 - **Partition by the raw export folder (`export_date`, `ingest_date`).** Rejected: a month's rows would sit in several folders, so rebuilding one month would mean rewriting neighbours too, and re-sent events would land in the wrong month.
 - **Rebuild the tables in the new layout.** Rejected by the brief, and unnecessary: partition evolution applies to new writes, and the old files stay correct.
 

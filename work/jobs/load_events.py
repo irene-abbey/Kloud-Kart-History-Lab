@@ -92,13 +92,15 @@ def read_events(spark, base: str, month: str | None = None) -> DataFrame:
     if shared:
         raise schemas.SchemaContractError(f"Folders hold files from both platforms: {sorted(shared)[:5]}.")
     parts = [read_platform(spark, base, version, files, month) for version, files in groups.items()]
-    combined = parts[0]
+    both_platforms = parts[0]
     for part in parts[1:]:
-        combined = combined.unionByName(part, allowMissingColumns=True)
-    for column in ("price_ghs", "price_pesewas", "app_version"):  # only one platform has each
-        if column not in combined.columns:
-            combined = combined.withColumn(column, F.lit(None))
-    return combined.withColumn("record_month", F.coalesce(F.date_format("event_ts", "yyyy-MM"), F.lit("unknown")))
+        both_platforms = both_platforms.unionByName(part, allowMissingColumns=True)
+    # Only one platform has each of these columns; the other gets them empty.
+    missing = [c for c in ("price_ghs", "price_pesewas", "app_version") if c not in both_platforms.columns]
+    with_all_columns = both_platforms.withColumns({column: F.lit(None) for column in missing})
+    return with_all_columns.withColumn(
+        "record_month", F.coalesce(F.date_format("event_ts", "yyyy-MM"), F.lit("unknown"))
+    )
 
 
 def curated_values(rows: DataFrame) -> DataFrame:

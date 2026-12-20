@@ -2,16 +2,19 @@
 
 Run inside the container from ~/work/experiments, with nothing else running:
     spark-submit layout_experiment.py day-vs-month   # one day of events: month files against day files
-    spark-submit layout_experiment.py ninety-days     # Adwoa's last 90 days, on the table as it is now
+    spark-submit layout_experiment.py ninety-days     # Adwoa's last 90 days: month files against day files
     spark-submit layout_experiment.py compression     # one month of events, four Parquet codecs
     spark-submit layout_experiment.py file-count      # one month of events, written as 4 to 1,024 files
-Each prints one result line per case and appends it to --out. The compression and
+Each prints its result lines and adds them to --out as one block stamped with the run time.
+The two layouts are compared on the same table: the snapshot in month files before the
+mid-lab change, and the table now, in day files. The compression and
 file-count cases write plain Parquet copies under /home/jovyan/lake/experiments (allowed
 for experiments; nothing Adwoa queries), and delete them at the end. Reads the curated
 tables only; changes none of them.
 """
 
 import argparse
+import functools
 import glob
 import os
 import shutil
@@ -20,13 +23,18 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "jobs"))
 
+import evidence
 import pyarrow.parquet as pq
 import settings
 import ui_metrics
 from pyspark.sql import functions as F
 
 SCRATCH = "/home/jovyan/lake/experiments"
-REPEATS = 3
+REPEATS = 3  # timed runs, after one untimed warm-up run, so the median is of warm runs only
+# The last snapshot of the events table in month files, made before the mid-lab change to day
+# files (docs/evidence/midlab_events_layout.txt, 19 December 19:13). Snapshots are kept 30 days.
+MONTH_LAYOUT_SNAPSHOT = 5177055655761408813
+ONE_DAY = ("2025-10-15", "2025-10-16")
 MONTH = ("2025-11-01", "2025-12-01")
 ADWOA_COLUMNS = ["event_ts", "product_id", "event_type"]
 READ_COLUMNS = ["event_type", "price_ghs"]
@@ -48,17 +56,6 @@ def column_bytes(paths: list, columns: list) -> int:
     return total
 
 
-def planned_files(spark, start: str, end: str) -> list:
-    """The events table's data files a query for [start, end) has to open: those whose event
-    times overlap the range, which is what partition and file-statistics pruning leave."""
-    rows = spark.sql(
-        f"SELECT file_path FROM {settings.EVENTS_TABLE}.files "
-        f"WHERE readable_metrics.event_ts.upper_bound >= TIMESTAMP '{start}' "
-        f"AND readable_metrics.event_ts.lower_bound < TIMESTAMP '{end}'"
-    ).collect()
-    return [row["file_path"].removeprefix("file:").replace("///", "/") for row in rows]
-
-
 def adwoa_query(spark, events, start: str, end: str):
     """Events by day, category and type for a time range: the shape of Adwoa's new questions."""
     products = spark.table(settings.PRODUCTS_TABLE).select("product_id", "category")
@@ -73,7 +70,8 @@ def adwoa_query(spark, events, start: str, end: str):
 
 
 def measure(spark, label: str, action, scanned: str) -> str:
-    """Run action REPEATS times; report the median time, the rows Spark read and the bytes scanned."""
+    """Run action once untimed, then REPEATS times; report the median time, rows read and bytes scanned."""
+    action()  # warm-up: the first run also loads the table's metadata, so it is left out
     times, metrics = [], None
     for attempt in range(REPEATS):
         seconds, _, metrics = ui_metrics.timed(spark, f"{label} #{attempt + 1}", action)
@@ -82,11 +80,6 @@ def measure(spark, label: str, action, scanned: str) -> str:
         f"- {label}: median {statistics.median(times):.2f} s (runs {', '.join(f'{t:.2f}' for t in times)}), "
         f"{metrics['rows_read']:,} rows read, {scanned}, {metrics['tasks']} tasks"
     )
-
-
-def scan_of(spark, start: str, end: str) -> str:
-    files = planned_files(spark, start, end)
-    return f"{len(files)} files opened, {ui_metrics.mb(column_bytes(files, ADWOA_COLUMNS))} scanned"
 
 
 def parquet_in(path: str) -> list:
@@ -99,35 +92,36 @@ def folder_size(path: str) -> tuple[int, int]:
     return len(files), sum(os.path.getsize(f) for f in files)
 
 
+def files_read(events, start: str, end: str) -> list:
+    """The data files that hold rows in [start, end), whatever version of the table `events` is."""
+    window = (F.col("event_ts") >= F.lit(start).cast("timestamp")) & (F.col("event_ts") < F.lit(end).cast("timestamp"))
+    rows = events.filter(window).select(F.col("_file").alias("path")).distinct().collect()  # Iceberg's file column
+    return [row["path"].removeprefix("file:").replace("///", "/") for row in rows]
+
+
 def day_vs_month(spark) -> list:
-    events = spark.table(settings.EVENTS_TABLE)
-    cases = [
-        ("one day in month files (15 Oct 2025)", "2025-10-15", "2025-10-16"),
-        ("one day in day files (15 Nov 2025)", "2025-11-15", "2025-11-16"),
+    """The same day, 15 October 2025, in month files (an earlier snapshot) and in day files (now)."""
+    return compare_layouts(spark, "one day (15 Oct 2025)", *ONE_DAY)
+
+
+def compare_layouts(spark, period: str, start: str, end: str) -> list:
+    """Run Adwoa's query for [start, end) on the month-file snapshot and on the day-file table now."""
+    layouts = [
+        ("month files", spark.sql(f"SELECT * FROM {settings.EVENTS_TABLE} VERSION AS OF {MONTH_LAYOUT_SNAPSHOT}")),
+        ("day files", spark.table(settings.EVENTS_TABLE)),
     ]
-    return [
-        measure(spark, label, lambda s=start, e=end: adwoa_query(spark, events, s, e), scan_of(spark, start, end))
-        for label, start, end in cases
-    ]
+    lines = []
+    for layout, events in layouts:
+        files = files_read(events, start, end)
+        scanned = f"{len(files)} files opened, {ui_metrics.mb(column_bytes(files, ADWOA_COLUMNS))} scanned"
+        query = functools.partial(adwoa_query, spark, events, start, end)
+        lines.append(measure(spark, f"{period}, {layout}", query, scanned))
+    return lines
 
 
 def ninety_days(spark) -> list:
-    events = spark.table(settings.EVENTS_TABLE)
-    start, end = "2026-07-03", "2026-10-01"
-    specs = spark.sql(
-        f"SELECT DISTINCT spec_id FROM {settings.EVENTS_TABLE}.files "
-        f"WHERE readable_metrics.event_ts.upper_bound >= TIMESTAMP '{start}' "
-        f"AND readable_metrics.event_ts.lower_bound < TIMESTAMP '{end}'"
-    ).collect()
-    layout = "day files" if [row["spec_id"] for row in specs] == [1] else "month files"
-    return [
-        measure(
-            spark,
-            f"last 90 days, 3 Jul to 30 Sep 2026, {layout}",
-            lambda: adwoa_query(spark, events, start, end),
-            scan_of(spark, start, end),
-        )
-    ]
+    """Adwoa's last 90 days, 3 July to 30 September 2026, read from both layouts as day_vs_month does."""
+    return compare_layouts(spark, "last 90 days, 3 Jul to 30 Sep 2026", "2026-07-03", "2026-10-01")
 
 
 def month_of_events(spark):
@@ -185,8 +179,7 @@ def main() -> None:
     args = parser.parse_args()
     spark = settings.get_spark(f"layout_{args.case}")
     lines = [f"### {args.case}"] + CASES[args.case](spark)
-    with open(args.out, "a", encoding="utf-8") as handle:
-        handle.write("\n".join(lines) + "\n\n")
+    evidence.add_block(args.out, lines)
     print("\n".join(lines))
     spark.stop()
 

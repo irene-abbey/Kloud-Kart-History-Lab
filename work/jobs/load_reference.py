@@ -8,6 +8,7 @@ import argparse
 
 import schemas
 import settings
+import tables
 from pyspark.sql import functions as F
 
 # The promotion calendar writes times like 2024-10-07 20:00. They are local
@@ -107,6 +108,7 @@ if __name__ == "__main__":
 
     with settings.holding_run_lock(f"load_reference on {args.dataset}"):
         spark = settings.get_spark("load_reference")
+        tables.ensure_tables(spark)
         counts = run(spark, args.dataset)
         print("load_reference finished:", counts)
         spark.stop()

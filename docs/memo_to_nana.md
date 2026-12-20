@@ -8,6 +8,10 @@
 
 **Subject:** Kloud Kart's 74 promotions, October 2024 to September 2026, for next quarter's promotion budget
 
+## What I built
+
+A set of checked tables of two years of Kloud Kart's orders and app activity that Adwoa can query, and one table that compares every promotion with ordinary weeks. Every record received is either in the tables or set aside with the reason.
+
 ## What I found
 
 Flash sales bring in far more than they give away. Across the 72 promotions with enough history to judge, ordinary shoppers spent 225 million cedis more than in the same hours of ordinary weeks, after discounts, against 57 million cedis of discounts: about 4 cedis of extra takings per cedi of discount, or closer to 3 if Finance confirms the unrecorded discounts below.
@@ -21,11 +25,11 @@ Flash sales bring in far more than they give away. Across the 72 promotions with
 
 ## What Finance's corrections changed
 
-They change one sale, the March 2026 flash sale (FS2603A): 1,884 app orders recorded with no discount now carry Finance's 348,000 cedis of discount, and their delivered takings fall from 1.23 million to 0.92 million cedis. Every figure here uses the corrected numbers; the uncorrected ones can still be shown to an auditor. Five refund claims matched no order and went back to Finance.
+They change one sale, the March 2026 flash sale (FS2603A): 1,884 app order lines recorded with no discount now carry Finance's 348,000 cedis of discount, and their delivered takings fall from 1.23 million to 0.92 million cedis. Every figure here uses the corrected numbers; the uncorrected ones can still be shown to an auditor. Five refund claims matched no order and went back to Finance.
 
 ## Do you need to pay for a cluster?
 
-No. Everything runs on one ordinary computer: the two years in about 21 minutes with every check, one month in under 3. A cheaper tool on Adwoa's own laptop cleaned two years of shop activity in under 4 minutes, so size is not the problem; I kept the current setup because it keeps every earlier version of the records, which is how the corrections can be shown before and after. At three times today's orders, a larger single computer, not a cluster, would keep the rebuild under 20 minutes.
+No. Everything runs on one ordinary computer: the two years rebuilt in about 17 minutes (21 with every check), one month in about 2¼. A cheaper tool on Adwoa's own laptop cleaned two years of shop activity in under 4 minutes, so size is not the problem; I kept the current setup because it keeps every earlier version of the records, which is how the corrections can be shown before and after. At three times today's orders, a larger single computer, not a cluster, would keep the rebuild under 20 minutes.
 
 ## What I recommend
 

@@ -20,10 +20,10 @@ Operations: [`runbooks/recovery.md`](runbooks/recovery.md) tells whoever is on c
 - `work/jobs/`: the pipeline. One file per stage, `run_pipeline.py` to run them in order, and shared code: `settings.py` (paths, table names, history period, the Spark session), `schemas.py` (every source's schema, the schema contract, and the values every stage shares, such as order statuses and reject reasons) and `tables.py` (the tables jobs append to or partly replace, the mid-lab changes to them, and how rejected rows are stored). Operations tools used by the runbook: `table_history.py` (a table's versions and layout), `rollback.py`, `remove_orphan_files.py`, `corrections_before_after.py` (the corrections' effect, by time travel), `compare_promo.py` (own drill 3) and `export_run_log.py`.
 - `tests/`: unit tests, run with `pytest`; `.github/workflows/ci.yml` runs them and the style checks on every push.
 - `work/notebooks/`: the exploration notebook behind the data findings. Three outputs that printed individual customers' rows were cut before commit, marked where they were.
-- `work/experiments/`: the measured experiments behind the runtime report and ADR-003, ADR-005 and ADR-006 (file layout, shuffle and adaptive execution, DuckDB on the analyst's laptop, and the Drill 2 rehearsal). They read the curated tables or raw exports and change neither.
+- `work/experiments/`: the measured experiments behind the runtime report and ADR-003, ADR-005 and ADR-006 (file layout, shuffle and adaptive execution, DuckDB on the analyst's laptop, and the Drill 2 rehearsal). They read the curated tables or raw exports and change neither. How code finds the shared modules: the jobs are run from `work/jobs`, so Python finds `settings.py` and the rest beside them; the experiments and the tests live elsewhere, so each adds `work/jobs` to its import path in one line (the tests in `tests/conftest.py`).
 - `docs/`: the written deliverables, with run evidence in `docs/evidence/`.
 - `runbooks/` and `postmortems/`: as above.
-- `ruff.toml`, `requirements.txt`, `requirements-dev.txt`, `.python-version`: style rules and exact versions.
+- `ruff.toml`, `requirements.txt`, `requirements-dev.txt`, `work/experiments/requirements.txt`, `.python-version`: style rules and exact versions; `image-environment.txt` records the Spark image's whole environment.
 - Not in the repo: the raw exports (Docker volume `kk-data`), the Iceberg warehouse (volume `kk-lake`), `.env`, and any CSV.
 
 ## The pipeline
@@ -70,7 +70,7 @@ spark-submit run_pipeline.py --dataset history
 - Stop the environment: `docker compose down`. Never add `-v`: it deletes the generated data and every curated table.
 - Checking a run, recovering from a failure and rolling a table back: [`runbooks/recovery.md`](runbooks/recovery.md).
 
-Versions: Python and the libraries the jobs import are pinned in `.python-version` and `requirements.txt` (the image's own environment); PySpark comes with the image's Spark, so it is not listed there, and `requirements-dev.txt` pins it for the tests outside the container. Spark 4.1 and Iceberg runtime 1.11.0 (image `quay.io/jupyter/pyspark-notebook:2026-07-13`), catalog `lake` (Hadoop type). The Spark container is limited to 4 CPUs and 6 GB.
+Versions: Python and the libraries the jobs import are pinned in `.python-version` and `requirements.txt` (at the image's versions; the image's whole environment is recorded in `image-environment.txt`, which is not an install file); PySpark comes with the image's Spark, so it is not listed there, and `requirements-dev.txt` pins it for the tests outside the container. Spark 4.1 and Iceberg runtime 1.11.0 (image `quay.io/jupyter/pyspark-notebook:2026-07-13`), catalog `lake` (Hadoop type). The Spark container is limited to 4 CPUs and 6 GB.
 
 ## Testing
 
@@ -85,7 +85,7 @@ Versions: Python and the libraries the jobs import are pinned in `.python-versio
 - 107,923,388 raw events: 107,493,310 curated, 430,078 rejected (429,495 repeated copies, 583 outside the history period).
 - 1,891 corrections: 1,884 applied, 7 rejected (5 refunds for orders that don't exist, 2 copies).
 - 74 promotions, 72 with enough data to judge; the 72 took GHS 225.4 million more than the same hours in ordinary weeks against GHS 56.5 million of discounts, with the reseller account set aside (ADR-001).
-- Targets, on the final code: rebuilding the curated history takes 16 min 23 s to 17 min 17 s (target 20 minutes) and one month about 2 min 15 s (target 3 minutes). A whole run, with the checks, the report and maintenance, takes 20 min 55 s to 21 min 47 s, and 2 min 53 s to 3 min 4 s for one month (`docs/runtime_report.md`).
+- Targets, on the final code: rebuilding the curated history takes 16 min 41 s to 17 min 35 s (target 20 minutes) and one month 2 min 7 s to 2 min 20 s (target 3 minutes), each run's wall-clock time less the stages after the rebuild. A whole run, with the checks, the report and maintenance, takes 20 min 55 s to 21 min 47 s, and 2 min 53 s to 3 min 4 s for one month (`docs/runtime_report.md`).
 
 ## Tested on
 

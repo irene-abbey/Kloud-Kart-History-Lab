@@ -124,12 +124,11 @@ def split_latest(rows: DataFrame) -> tuple[DataFrame, DataFrame]:
 
 def build(spark, base: str, month: str | None = None):
     """Return (clean order lines, rejected rows, raw row count) for all months or one month."""
-    rows = read_exports(spark, base)
-    if month:
-        rows = rows.filter(F.col("record_month") == month)
-    rows = rows.withColumn("reason", reject_reason())
-    clean, rejected = split_latest(rows)
-    return clean, rejected, rows.count()
+    exported = read_exports(spark, base)
+    in_period = exported.filter(F.col("record_month") == month) if month else exported
+    checked = in_period.withColumn("reason", reject_reason())
+    clean, rejected = split_latest(checked)
+    return clean, rejected, checked.count()
 
 
 def run(spark, dataset: str, month: str | None = None) -> dict:

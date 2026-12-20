@@ -14,8 +14,15 @@ over, with ids made unique per copy, because the generator stops at --scale 2):
 
 Run from PowerShell (DuckDB is installed into the throwaway container only):
     docker compose --profile baseline run --rm --entrypoint bash pandas -c
-      "pip install --quiet duckdb==1.4.0 && python /home/jovyan/work/experiments/duckdb_alternative.py"
-Results are appended to /home/jovyan/work/duckdb_results.md. Reads the raw exports only.
+      "pip install --quiet -r /home/jovyan/work/experiments/requirements.txt
+       && python /home/jovyan/work/experiments/duckdb_alternative.py"
+Results are added to /home/jovyan/work/duckdb_results.md, as one block stamped with the run
+time; docs/ is not mounted in the container, so the file is then moved to docs/evidence/.
+Reads the raw exports only. It does not apply the pipeline's schema contract (schemas.py
+needs Spark, which this container lacks); it was run on the same files the pipeline had
+just checked. A DuckDB pipeline would need that contract ported first.
+Memory: ru_maxrss is the process's highest use so far, and the jobs run one after another
+in one process, so each reported figure is the highest up to that job, not its own peak.
 """
 
 import argparse
@@ -26,6 +33,7 @@ import shutil
 import time
 
 import duckdb
+import evidence
 
 SCRATCH = "/tmp/kk_duckdb"
 
@@ -157,8 +165,7 @@ def main() -> None:
             print(lines[-1], flush=True)
             con.close()
     shutil.rmtree(SCRATCH, ignore_errors=True)
-    with open(args.out, "a", encoding="utf-8") as handle:
-        handle.write("\n".join(lines) + "\n\n")
+    evidence.add_block(args.out, lines)
 
 
 if __name__ == "__main__":

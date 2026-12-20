@@ -20,6 +20,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "jobs"))
 
+import evidence
 import load_order_lines
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -66,8 +67,7 @@ def main() -> None:
             lines.append(f"- {label}: stopped before reading any row. Message: {message}")
         print(lines[-1], flush=True)
     shutil.rmtree(SCRATCH, ignore_errors=True)
-    with open(args.out, "a", encoding="utf-8") as handle:
-        handle.write("\n".join(lines) + "\n\n")
+    evidence.add_block(args.out, lines)
     spark.stop()
 
 

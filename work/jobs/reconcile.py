@@ -35,7 +35,7 @@ def raw_parquet_rows(folder: str, versions: dict) -> int:
     return sum(pq.read_metadata(path).num_rows for path in files)
 
 
-def rejected_rows(spark, source: str) -> int:
+def rejected_count(spark, source: str) -> int:
     """How many rows rejected_rows holds for one source."""
     return spark.table(settings.REJECTED_ROWS_TABLE).filter(F.col("source") == source).count()
 
@@ -75,8 +75,8 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
     raw_orders = raw_parquet_rows(f"{base}/orders", schemas.ORDER_VERSIONS)
     raw_events = raw_parquet_rows(f"{base}/clickstream", {**schemas.OLD_EVENT_VERSIONS, **schemas.NEW_EVENT_VERSIONS})
     counts["raw_orders"], counts["raw_events"] = raw_orders, raw_events
-    must_equal("order_lines_plus_rejected", orders.count() + rejected_rows(spark, "orders"), raw_orders)
-    must_equal("events_plus_rejected", events.count() + rejected_rows(spark, "events"), raw_events)
+    must_equal("order_lines_plus_rejected", orders.count() + rejected_count(spark, "orders"), raw_orders)
+    must_equal("events_plus_rejected", events.count() + rejected_count(spark, "events"), raw_events)
 
     # 2. Corrections: every one is either visible in order_lines or rejected.
     corrections_path = f"{base}/corrections/finance_corrections.csv"
@@ -93,7 +93,7 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
     counts["raw_corrections"] = corrections.count()
     must_equal(
         "corrections_applied_plus_rejected",
-        applied.count() + rejected_rows(spark, "corrections"),
+        applied.count() + rejected_count(spark, "corrections"),
         counts["raw_corrections"],
     )
     must_equal("applied_corrections_not_in_order_lines", corrections_not_in_order_lines(applied, orders).count(), 0)

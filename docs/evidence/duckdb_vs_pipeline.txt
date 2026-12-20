@@ -1,0 +1,6 @@
+Totals over promo_performance after the final runs on d69b266, queried on 20 December 2026, to set against
+DuckDB's report in duckdb_results.md (74 promotions, 5,548,101 views, 174,414 orders, GHS 341,102,833 delivered).
+orders and revenue_ghs leave out the reseller account, which is in reseller_orders and reseller_revenue_ghs.
+
+|promotions|views  |orders|revenue_ghs|reseller_orders|reseller_revenue_ghs|pending_revenue_ghs|
+|74        |5548101|193878|244059065  |842            |133986023           |45327182           |

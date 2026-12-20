@@ -29,6 +29,7 @@ import argparse
 
 import schemas
 import settings
+import tables
 from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 
@@ -374,5 +375,6 @@ if __name__ == "__main__":
 
     with settings.holding_run_lock(f"build_promo_performance on {args.dataset}"):
         spark = settings.get_spark("build_promo_performance")
+        tables.ensure_tables(spark)
         print("build_promo_performance finished:", run(spark, args.dataset, args.month))
         spark.stop()
