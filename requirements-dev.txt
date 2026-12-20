@@ -2,3 +2,9 @@ ruff==0.16.9
 pytest==9.1.1
 pyspark==4.1.2
 pyarrow==24.0.0
+# Their own dependencies, pinned too so a fresh install gets the versions the tests ran with
+py4j==0.10.9.9
+pluggy==1.6.0
+iniconfig==2.3.0
+packaging==26.3
+Pygments==2.21.0

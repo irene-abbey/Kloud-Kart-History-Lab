@@ -101,7 +101,10 @@ def run(spark, dataset: str) -> dict:
     # longer refers to its own target (Spark 4 can't plan a MERGE whose source does).
     apply = apply.localCheckpoint()
     rejected = rejected.persist()
-    applied_count = apply.count()
+    counts = {"raw": raw_count, "applied": apply.count(), "rejected": rejected.count()}
+    # Checked before the MERGE, so order_lines never shows a set of corrections that doesn't add up.
+    if counts["raw"] != counts["applied"] + counts["rejected"]:
+        raise ValueError(f"Correction counts do not add up: {counts}. Stopped before writing.")
 
     apply.createOrReplaceTempView("corrections_to_apply")
     spark.sql(f"""
@@ -112,7 +115,7 @@ def run(spark, dataset: str) -> dict:
             line.discount_ghs = fix.correct_discount_ghs,
             line.correction_reason = fix.correction_reason
     """)
-    rejected_count = tables.replace_rejected(spark, rejected, SOURCE)
+    tables.replace_rejected(spark, rejected, SOURCE)
     # The list of what was applied, replaced whole each run, for reconcile.py.
     apply.withColumn("applied_at", F.current_timestamp()).writeTo(settings.APPLIED_CORRECTIONS_TABLE).using(
         "iceberg"
@@ -130,11 +133,9 @@ def run(spark, dataset: str) -> dict:
     )
     rejected.unpersist()
 
-    counts = {"raw": raw_count, "applied": applied_count, "rejected": rejected_count}
-    if now_correct != applied_count:
-        raise ValueError(f"Only {now_correct} of {applied_count} corrections show in order_lines after the MERGE.")
-    if counts["raw"] != counts["applied"] + counts["rejected"]:
-        raise ValueError(f"Correction counts do not add up: {counts}.")
+    # The MERGE itself can only be checked after it ran; a failure stops the run before the report.
+    if now_correct != counts["applied"]:
+        raise ValueError(f"Only {now_correct} of {counts['applied']} corrections show in order_lines after the MERGE.")
     return counts
 
 

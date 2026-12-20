@@ -120,12 +120,11 @@ def run(
         settings.check_month(month)
     first, last = stage_range(from_stage, to_stage)
     run_ctx = RunContext(datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ"), dataset, month)
-    settings.acquire_run_lock(f"run {run_ctx.run_id}, dataset {dataset}, month {month or 'all'}, process {os.getpid()}")
-    try:
+    with settings.holding_run_lock(
+        f"run {run_ctx.run_id}, dataset {dataset}, month {month or 'all'}, process {os.getpid()}"
+    ):
         tables.ensure_tables(spark)
         return run_stages(spark, run_ctx, first, last)
-    finally:
-        settings.release_run_lock()
 
 
 def record_without_spark(run: RunContext, stage: str, status: str, when: datetime) -> None:

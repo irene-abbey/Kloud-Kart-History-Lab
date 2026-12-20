@@ -4,9 +4,12 @@ For every curated table:
 - rewrite_data_files: combines small files into larger ones. The clickstream arrives as
   thousands of small files (data_findings.md, finding 13), and every one-month rerun and
   run log row adds more; fewer, larger files are faster to read.
-- expire_snapshots: forgets table versions older than SNAPSHOT_RETENTION_DAYS, always keeping
-  the last SNAPSHOTS_TO_KEEP. Recent versions stay readable, so the before and after of the
-  corrections (the MERGE) can still be compared within that time.
+- expire_snapshots: forgets table versions older than SNAPSHOT_RETENTION_DAYS, keeping the last
+  SNAPSHOTS_TO_KEEP of each table's current line of versions. The four tables replaced whole by
+  each run (products, promotions, applied_corrections, promo_performance) start a new line each
+  time, so only their versions since the last run are kept; they are rebuilt, not rolled back.
+  Recent versions stay readable, so the before and after of the corrections (the MERGE)
+  can still be compared within that time.
 - rewrite_manifests: tidies the small index files Iceberg uses to find data files.
 None of these change the rows in a table; they change how the rows are stored. It runs last,
 after the report is built, so a maintenance problem can never hold up the numbers. A
@@ -47,7 +50,15 @@ def run(spark, dataset: str, retention_days: int = SNAPSHOT_RETENTION_DAYS) -> d
     """Compact, expire and tidy every curated table. Returns the counts for the run log."""
     settings.source_path(dataset)  # stops early on an unknown dataset
     expire_before = (datetime.now(UTC) - timedelta(days=retention_days)).strftime("%Y-%m-%d %H:%M:%S")
-    counts = {"files_before": 0, "files_after": 0, "snapshots_before": 0, "snapshots_after": 0, "snapshots_expired": 0}
+    # manifest_lists_deleted is Iceberg's own count from expire_snapshots: one file per expired
+    # snapshot that no remaining version still uses. snapshots_before and _after are the snapshots.
+    counts = {
+        "files_before": 0,
+        "files_after": 0,
+        "snapshots_before": 0,
+        "snapshots_after": 0,
+        "manifest_lists_deleted": 0,
+    }
 
     for table in settings.CURATED_TABLES.values():
         rows_before, files_before = row_count(spark, table), data_files(spark, table)
@@ -72,7 +83,7 @@ def run(spark, dataset: str, retention_days: int = SNAPSHOT_RETENTION_DAYS) -> d
         counts["files_after"] += files_after
         counts["snapshots_before"] += snapshots_before
         counts["snapshots_after"] += snapshots_after
-        counts["snapshots_expired"] += expired["deleted_manifest_lists_count"]
+        counts["manifest_lists_deleted"] += expired["deleted_manifest_lists_count"]
         print(
             f"{table}: data files {files_before} -> {files_after}, snapshots {snapshots_before} -> "
             f"{snapshots_after}, data files deleted by expiry {expired['deleted_data_files_count']}, "

@@ -17,6 +17,7 @@ copy (data_findings.md, finding 3), so both copies are in the same month.
 
 import argparse
 
+import build_promo_performance
 import pyarrow.parquet as pq
 import schemas
 import settings
@@ -137,6 +138,10 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
         order_ids = orders.select("order_id").distinct()
         counts["purchases_without_order"] = purchases.join(order_ids, "order_id", "left_anti").count()
         counts["orders_without_purchase"] = order_ids.join(purchases, "order_id", "left_anti").count()
+        # The reseller rule matches customers by id (ADR-001). If ids were ever re-keyed, it would
+        # silently match no one, so its order lines are reported every full run: 0 means it broke.
+        reseller = F.col("customer_id").isin(build_promo_performance.RESELLER_CUSTOMER_IDS)
+        counts["reseller_order_lines"] = orders.filter(reseller).count()
 
     if failures:
         raise ValueError("Reconciliation failed: " + "; ".join(failures) + ".")

@@ -31,4 +31,4 @@
 ## Follow-up actions taken
 
 - **Runbook, section 8:** read the comparison with the newest version (for orders, `text_customer_id`); the differences listed there are the change. Owner: Irene Djagbley Abbey. Date: 20 December 2026.
-- **`tests/test_schemas.py`:** a renamed column, a changed type and moved CSV columns each raise `SchemaContractError` and name the difference, so the contract is checked on every push. Owner: Irene Djagbley Abbey. Date: 19 December 2026.
+- **`tests/test_schemas.py`:** a renamed column, a changed type and moved CSV columns each raise `SchemaContractError` and name the difference, so the contract is checked on every push. In place before the rehearsal (added 19 December 2026); the rehearsal confirmed it. Owner: Irene Djagbley Abbey.

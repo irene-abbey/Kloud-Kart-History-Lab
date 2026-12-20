@@ -141,23 +141,23 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
     clean, rejected, raw_count = build(spark, base, month)
     clean = clean.persist()
     rejected = rejected.persist()
-    if clean.count() == 0:
+    counts = {"raw": raw_count, "loaded": clean.count(), "rejected": rejected.count()}
+    if counts["loaded"] == 0:
         raise ValueError(
             f"No order lines passed the checks for {month or 'the whole history'}. Stopped before writing."
         )
+    # Checked before writing, so a table that doesn't add up is never visible.
+    if counts["raw"] != counts["loaded"] + counts["rejected"]:
+        raise ValueError(f"Order line counts do not add up: {counts}. Stopped before writing.")
 
     # Replaces the run's month (or the whole history) and leaves the other months alone.
     # Reloaded lines carry no correction until apply_corrections runs.
     clean.withColumn("correction_reason", F.lit(None).cast("string")).writeTo(settings.ORDER_LINES_TABLE).overwrite(
         tables.time_range("order_ts", month)
     )
-    rejected_count = tables.replace_rejected(spark, rejected, SOURCE, month)
-    counts = {"raw": raw_count, "loaded": clean.count(), "rejected": rejected_count}
+    tables.replace_rejected(spark, rejected, SOURCE, month)
     clean.unpersist()
     rejected.unpersist()
-
-    if counts["raw"] != counts["loaded"] + counts["rejected"]:
-        raise ValueError(f"Order line counts do not add up: {counts}.")
     return counts
 
 

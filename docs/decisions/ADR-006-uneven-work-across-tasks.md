@@ -35,7 +35,7 @@ Spark splits each stage into tasks across 4 CPUs; a stage takes as long as its s
 
 - **Salting busy keys** (adding a random number to a key so its rows spread over several tasks). Rejected: no step groups by a busy key; it would add work and code for a problem the tasks do not have.
 - **Repartitioning every input to equal sizes before work.** Rejected: a full shuffle of 108 million rows costs minutes (7.2 GB moved in the pre-tuning write); the data reaches the CPUs evenly enough without it.
-- **Adaptive execution off, with a fixed number of partitions.** Measured: 200 partitions took 90 to 97 s against 80 to 82 s for the chosen setting, and 16 partitions spilled 1.6 GB to disk and took 126 to 129 s. A fixed number also has to be retuned as the data grows.
+- **Adaptive execution off, with a fixed number of partitions.** Measured: 200 partitions took 90 to 97 s against 74 to 82 s for the chosen setting, and 16 partitions spilled 1.6 GB to disk and took 126 to 129 s. A fixed number also has to be retuned as the data grows.
 
 ## Consequences
 

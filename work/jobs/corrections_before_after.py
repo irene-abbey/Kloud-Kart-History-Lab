@@ -3,10 +3,10 @@
 The corrections are applied by one MERGE, which makes its own snapshot of order_lines.
 This finds the newest snapshot that changed the corrected lines (the MERGE of the last
 full run, or of a run that reloaded those lines) and compares it with the snapshot just
-before it, for the lines
-the corrections touched, and prints, per promotion: the lines corrected, the discount
-before and after, and the delivered revenue net of discount before and after. This is
-what an auditor asks for, and what the memo reports. Reads only; writes nothing.
+before it, for the lines the corrections touched. It prints, per promotion: the lines
+corrected, the discount before and after, and the delivered revenue net of discount
+before and after. This is what an auditor asks for, and what the memo reports. Reads
+only; writes nothing.
 
 Run inside the container from ~/work/jobs:
     spark-submit corrections_before_after.py

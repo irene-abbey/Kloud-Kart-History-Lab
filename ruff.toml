@@ -8,9 +8,10 @@ extend-exclude = ["generate_history.py", "analyst_promo_report.py"]
 extend-select = ["I", "E501"]
 
 [format]
-# The exploration notebook is kept exactly as it was run, so its saved outputs match its code.
+# The exploration notebook's code is kept exactly as it was run. Six saved outputs were cut by hand
+# before commit because they printed customers' ids; each is marked where it was.
 exclude = ["*.ipynb"]
 
 [lint.per-file-ignores]
-# The notebook's code is kept as it was run, so its saved outputs still match it.
+# The notebook's code is kept as it was run, so it is not reformatted or rewrapped.
 "*.ipynb" = ["E501"]

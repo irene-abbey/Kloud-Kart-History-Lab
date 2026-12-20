@@ -252,6 +252,9 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
     rejected.unpersist()
     repeated_ids.unpersist()
 
+    # Checked after the write: counting the clean events first would read all of them a fourth
+    # time (about 2 to 3 minutes of a full run). A failure here stops the run before the report,
+    # and reconcile fails until the stage is rerun (runbooks/recovery.md, section 8).
     if counts["raw"] != counts["loaded"] + counts["rejected"]:
         raise ValueError(f"Event counts do not add up: {counts}.")
     return counts

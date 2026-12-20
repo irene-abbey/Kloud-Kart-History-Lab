@@ -88,13 +88,13 @@ spark-submit /tmp/check_log.py
 
 The `reconcile` row's counts must show every `repeated_`, `unknown_` and `zero_discount` count as 0, `applied_corrections_not_in_order_lines` and `corrected_lines_not_in_applied` as 0, `order_lines_plus_rejected` equal to `raw_orders`, `events_plus_rejected` equal to `raw_events`, and `corrections_applied_plus_rejected` equal to `raw_corrections`.
 
-On the full history generated for `COHORT=cohort_1`, a correct run gives: order lines 5,089,479 loaded and 220,811 rejected; events 107,493,310 loaded and 430,078 rejected; corrections 1,884 applied and 7 rejected; 74 promotions. If the raw exports have not changed, any other number means something is wrong: do not let anyone use the tables, and go to section 7.
+On the full history generated for `COHORT=cohort_1`, a correct run gives: order lines 5,089,479 loaded and 220,811 rejected; events 107,493,310 loaded and 430,078 rejected; corrections 1,884 applied and 7 rejected; 74 promotions. A one-month run of November 2025 (the month sent twice) gives: order lines 441,589 raw, 220,838 loaded and 220,751 rejected; events 4,670,547 raw, 4,670,547 loaded and 0 rejected; corrections 1,884 applied and 7 rejected; 7 promotions rebuilt; its `reconcile` row still shows the full-history totals above. For another month the loaded counts differ, but raw must equal loaded plus rejected. If the raw exports have not changed, any other number means something is wrong: do not let anyone use the tables, and go to section 7.
 
 ## 5. Healthy, stuck or dead
 
 - **Healthy:** the terminal prints a `Stage ... succeeded` line as each stage ends, and the Spark UI (http://localhost:4040, Jobs tab) shows tasks finishing. `docker stats` (in a second PowerShell window) shows the spark container using CPU.
 - **Stuck:** no new `Stage` line for more than twice that stage's normal time (section 3), the Spark UI shows the same tasks with no progress, and `docker stats` shows CPU near 0%. Stop it (section 6), then restart from that stage.
-- **Dead:** the terminal is back at the prompt with no `finished` line, or the run log's last run has a stage that is missing, `failed` or `not run`. Go to section 7.
+- **Dead:** the terminal is back at the prompt with no `finished` line, or the run log's last run has a stage that is missing, `failed`, `not run (earlier stage failed)`, `stopped (Ctrl+C)` or `stopped (killed)`. Go to section 7.
 - **Killed for memory:** `echo $?` prints `137`. The container ran out of its 6 GB. Restart from the stage that died; if it dies again at the same place, do not retry a third time: record it and tell the owner.
 
 ## 6. Stop a run safely
@@ -109,14 +109,14 @@ On the full history generated for `COHORT=cohort_1`, a correct run gives: order 
 docker compose exec spark rm /home/jovyan/lake/pipeline.lock
 ```
 
-Stopping mid-write is safe for the curated tables. Each table changes in one commit: until the commit, readers see the previous version; after it, the new one. A stop part way through a write leaves that table exactly as it was before the write, plus some unused files on disk (section 7, step 5). A stage that writes two tables (a curated table, then `rejected_rows`) does so in two commits, and some stages check their counts after writing; a stop or a failed check between them leaves the counts unbalanced, so `reconcile` fails until the stage is rerun. Restart from that stage (section 7).
+Stopping mid-write is safe for the curated tables. Each table changes in one commit: until the commit, readers see the previous version; after it, the new one. A stop part way through a write leaves that table exactly as it was before the write, plus some unused files on disk (section 7, step 5). A stage that writes two tables (a curated table, then `rejected_rows`) does so in two commits, and two checks can only run after a write (`load_events`' count, and that `apply_corrections`' MERGE took effect); a stop or a failed check there leaves the counts unbalanced, so `reconcile` fails until the stage is rerun. Restart from that stage (section 7).
 
 **Never** run `docker compose down -v`. It deletes the raw exports and every curated table. `docker compose down` without `-v` is safe.
 
 ## 7. Recover after a failed or stopped run
 
-1. **Find where it stopped.** Run the run log check (section 4). The stage marked `failed` has its reason in `error`. If the run was killed, the stage it was in has no row at all for that run: the stage after the last `succeeded` is the one that was running. A stop that run_log could not take, because Ctrl+C had also stopped Spark, is a line in `/home/jovyan/lake/stopped_runs.log` instead: `docker compose exec spark tail /home/jovyan/lake/stopped_runs.log`.
-2. **Read the reason, and fix the cause first** (section 8 lists every message the pipeline gives). Restarting without fixing the cause gives the same failure.
+1. **Find where it stopped.** Run the run log check (section 4). The stage marked `failed` has its reason in `error`; one marked `stopped (Ctrl+C)` or `stopped (killed)` was stopped by a person or a kill, not by an error, so restart from it. If the run was killed, the stage it was in has no row at all for that run: the stage after the last `succeeded` is the one that was running. A stop that run_log could not take, because Ctrl+C had also stopped Spark, is a line in `/home/jovyan/lake/stopped_runs.log` instead: `docker compose exec spark tail /home/jovyan/lake/stopped_runs.log`.
+2. **Read the reason, and fix the cause first** (section 8 lists the pipeline's own stop messages; anything else is an error from Spark or the system, such as out of memory, section 5). Restarting without fixing the cause gives the same failure.
 3. **See what state the tables were left in.** For the table the stage writes (section 1), list its history:
 
 ```
@@ -140,12 +140,15 @@ spark-submit remove_orphan_files.py events --delete
 - **`Missing file` / `No Parquet files found under`**: the export is missing or the `--dataset` is wrong. Check the path in the message.
 - **`<n> events arrived in a folder outside their month's reading window`** (`load_events`): some events were delivered more than `MAX_FOLDER_LAG_DAYS` days late. Raise that number in `settings.py` above the lateness reported, then restart from `load_events`.
 - **`No ... passed the checks ... Stopped before writing`**: every row was rejected, so nothing was written. Look at `rejected_rows` for that source to see the reason; usually the wrong month or dataset.
-- **`... counts do not add up`** (a load stage): raw rows do not equal loaded plus rejected. Restart from that stage; if it fails again, stop and tell the owner.
+- **`No products` / `products have no id or no category` / `product ids appear more than once` / `promotions have a missing or unreadable time` / `promo codes appear more than once` / `... in promotions.csv`** (`load_reference`, always `Stopped before writing`): a reference file is wrong. Nothing was written. Send the message to whoever sends the reference files; do not edit the file yourself.
+- **`<n> promotions don't start and end on the hour`** (`build_promo_performance`): a promotion's times in the calendar are not on the hour, so hourly sums would be wrong. Nothing was written. Same as above.
+- **`promo_performance has <n> rows for <m> promotions`** (`build_promo_performance`): the report lost or doubled a promotion. Before writing, nothing was written; `after the merge` (a month run), the table changed: rerun the full report with `--from-stage build_promo_performance`.
+- **`... counts do not add up`** (a load stage): raw rows do not equal loaded plus rejected. For order lines and corrections this is checked before writing (`Stopped before writing`); for events, after. Restart from that stage; if it fails again, stop and tell the owner.
 - **`Reconciliation failed: ...`** (`reconcile`): a table is wrong, so rerunning `reconcile` alone fails again. Do not build the report. Restart from the earliest stage that wrote what a failed check covers, then let the run continue:
   - `order_lines_plus_rejected`, `repeated_order_line_keys`, `order_lines_unknown_product`, `order_lines_unknown_promo_code`: from `load_order_lines` (the corrections are reapplied after it).
   - `corrections_applied_plus_rejected`, `applied_corrections_not_in_order_lines`, `corrected_lines_not_in_applied`, `promo_lines_zero_discount`: from `apply_corrections`. This is what a rollback of `order_lines` past the corrections looks like (`postmortems/2026-12-19-own-drill-bad-rollback.md`).
   - `events_plus_rejected`, `repeated_event_ids`: from `load_events`.
-  If it fails again, stop and tell the owner. `purchases_without_order` and `orders_without_purchase` are reported only and never fail a run; if either is above 0, look at the matching events and order lines before trusting a promotion's orders.
+  If it fails again, stop and tell the owner. `reseller_order_lines` is reported only: on the full history it is in the tens of thousands (35,637 lines in the exploration notebook; the reseller account, ADR-001), and 0 would mean the reseller rule no longer matches anyone, so tell the owner before the next report is used. `purchases_without_order` and `orders_without_purchase` are reported only and never fail a run; if either is above 0, look at the matching events and order lines before trusting a promotion's orders.
 - **`Only <n> of <m> corrections show in order_lines after the MERGE`**: restart from `apply_corrections`.
 - **`<table> had <n> rows before maintenance and <m> after`**: stop. Roll the table back to its snapshot from before maintenance (section 10) and tell the owner.
 
@@ -155,7 +158,7 @@ From PowerShell: `docker compose --profile history up -d spark-history`, then op
 
 ## 10. Roll a table back to an earlier version
 
-Every change to a curated table is kept as a snapshot for 30 days (at least the last 10).
+Every change to `order_lines`, `events`, `rejected_rows` and `run_log` is kept as a snapshot for 30 days (at least the last 10). `products`, `promotions`, `applied_corrections` and `promo_performance` are replaced whole by each run (create or replace), which starts their history again, so expiry keeps only their versions since the last run: 1 to 3 on the dev copy (`docs/evidence/expiry_dev.txt`). They are rebuilt from the reference files and the other tables, so to undo a bad version of one of them, rerun its stage rather than roll it back.
 
 **Safe to roll back when:** a stage wrote wrong data and you have a snapshot from before it, and no run is in progress.
 **Not safe when:** a run is in progress (`rollback.py` refuses while the run lock exists, section 6); or the snapshot you want is from before a later correct change you still need (rolling back undoes every change after it, including corrections); or the table is `rejected_rows` or `run_log` alone without the table it belongs to (they must match their curated table). In those cases, rerun the stage instead: it rebuilds the table correctly.

@@ -146,8 +146,8 @@ def month_bounds(month: str) -> tuple[str, str]:
 
 # After a shuffle, adaptive execution merges small partitions up to this size. Spark's 64 MB
 # made the pipeline's heaviest shuffle (grouping 107 million events by id) spill 1.2 to 1.4 GB
-# to disk and take 108 to 110 s; 16 MB took 80 to 82 s with 0.3 GB spilled (docs/runtime_report.md,
-# tuning step 3; docs/evidence/tuning_experiments.md).
+# to disk and take 108 to 110 s; 16 MB took 74 to 82 s over four runs with 0.3 to 0.4 GB spilled
+# (docs/runtime_report.md, tuning step 3; docs/evidence/tuning_experiments.md).
 SHUFFLE_PARTITION_TARGET = "16MB"
 
 

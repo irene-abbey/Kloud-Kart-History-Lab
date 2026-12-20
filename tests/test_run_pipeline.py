@@ -1,4 +1,5 @@
-"""--from-stage and --to-stage choose a slice of STAGES, in order."""
+"""The runner: choosing stages with --from-stage and --to-stage, and what a kill, Ctrl+C or a stop
+after Spark has gone leaves behind (the lock released, the stop recorded)."""
 
 import pytest
 import run_pipeline

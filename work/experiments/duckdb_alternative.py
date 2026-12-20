@@ -18,9 +18,10 @@ Run from PowerShell (DuckDB is installed into the throwaway container only):
        && python /home/jovyan/work/experiments/duckdb_alternative.py"
 Results are added to /home/jovyan/work/duckdb_results.md, as one block stamped with the run
 time; docs/ is not mounted in the container, so the file is then moved to docs/evidence/.
-Reads the raw exports only. It does not apply the pipeline's schema contract (schemas.py
-needs Spark, which this container lacks); it was run on the same files the pipeline had
-just checked. A DuckDB pipeline would need that contract ported first.
+Reads the raw exports only. Before reading, it applies the pipeline's own schema contract
+(schemas.py) to every raw file and to promotions.csv, and stops on any difference. The
+results in docs/evidence/duckdb_results.md were measured before this check was added; they read the same files
+the pipeline had just checked.
 Memory: ru_maxrss is the process's highest use so far, and the jobs run one after another
 in one process, so each reported figure is the highest up to that job, not its own peak.
 """
@@ -30,10 +31,15 @@ import glob
 import os
 import resource
 import shutil
+import sys
 import time
 
 import duckdb
 import evidence
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "jobs"))
+
+import schemas
 
 SCRATCH = "/tmp/kk_duckdb"
 
@@ -41,6 +47,14 @@ SCRATCH = "/tmp/kk_duckdb"
 def files(data: str, folder: str, marker: str) -> list:
     """Parquet files under data/folder whose path contains marker."""
     return sorted(f for f in glob.glob(f"{data}/{folder}/**/*.parquet", recursive=True) if marker in f)
+
+
+def check_contract(data: str) -> None:
+    """Check every raw file DuckDB will read against the pipeline's schema contract, or stop."""
+    events = files(data, "clickstream", "/year=") + files(data, "clickstream", "/ingest_date=")
+    schemas.group_files_by_version(events, {**schemas.OLD_EVENT_VERSIONS, **schemas.NEW_EVENT_VERSIONS})
+    schemas.group_files_by_version(files(data, "orders", "/export_date="), schemas.ORDER_VERSIONS)
+    schemas.check_csv_header(f"{data}/reference/promotions.csv", schemas.PROMOTION_COLUMNS)
 
 
 def connect() -> duckdb.DuckDBPyConnection:
@@ -146,6 +160,7 @@ def main() -> None:
     parser.add_argument("--jobs", nargs="+", choices=list(JOBS), default=list(JOBS))
     parser.add_argument("--copies", nargs="+", type=int, default=[1, 3], help="volume multiples to run")
     args = parser.parse_args()
+    check_contract(args.data)
     lines = [f"### DuckDB {duckdb.__version__}, 2 CPUs, 2 GB container, memory limit 1 GB"]
     for job in args.jobs:
         for copies in args.copies:

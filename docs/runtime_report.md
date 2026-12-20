@@ -16,7 +16,7 @@ All Spark runs below are on the lab machine, in the Spark container pinned to 4 
 
 Timings are wall-clock time from `time spark-submit ...`, so Spark's start-up is included. The final runs (20 December, code `d69b266`) ran back to back from one command (`docs/evidence/final_runs.txt`), the first straight after the containers were restarted. Before each, any notebook kernel was shut down and `pgrep` confirmed no other Spark program was running (see the out-of-memory post-mortem), and other programs on the laptop were closed. A cold run is the first after the laptop or Docker Desktop started; warm runs follow straight after.
 
-Each Spark run is identified by its `run_id` (its start time in UTC), so every figure below can be found again in `run_log`. The `run_log` table lives in the lake, outside the repository, so the rows of every history run are exported to `docs/evidence/` (`run_log_final.md` up to 19 December, `run_log_final_code.md` for the final code). The experiments' results are stored there too. Two kinds of figure were read from the terminal and not stored, and are marked *(not stored)* where they appear: the Pandas timings of 14 December and the `docker stats` memory readings. Each tuning step was measured with a full run on the whole history. Step 1 changed three things in one run, so its effects are separated stage by stage (each change touched a different stage); the counts of every run were checked by the `reconcile` stage, so a faster run that changed a result would have failed.
+Each Spark run is identified by its `run_id` (its start time in UTC), so every figure below can be found again in `run_log`. The `run_log` table lives in the lake, outside the repository, so the rows of every history run are exported to `docs/evidence/` (`run_log_final.md` up to 19 December, `run_log_final_code.md` for the final code). The experiments' results are stored there too. Some figures were read from the terminal or the Spark history server and have no evidence file; they are marked *(not stored)* where they appear: the Pandas timings of 14 December, the `docker stats` memory readings, the tuning runs of 14 and 15 December and the one-month run of 15 December (their stage times are in `run_log`, which was not exported for those dates), the event-log breakdown in Where the time went, and the dev-copy 40 s and 12 s. Each tuning step was measured with a full run on the whole history. Step 1 changed three things in one run, so its effects are separated stage by stage (each change touched a different stage); the counts of every run were checked by the `reconcile` stage, so a faster run that changed a result would have failed.
 
 ## Results
 
@@ -42,7 +42,7 @@ Every run gave the same counts as all earlier runs: 5,089,479 order lines, 107,4
 
 **Against the earlier final runs** (below, on `543cd18`, before the mid-lab change and tuning step 3), the whole run did not change measurably: warm median 21 min 41 s against 21 min 30 s. Two changes cancel out: `load_events` takes 862 to 911 s instead of 788 to 854 s, because it now writes 730 day partitions instead of 24 month ones, while `reconcile` takes 108 to 118 s instead of 148 to 210 s.
 
-### Earlier timed runs (code `543cd18`, 18 and 19 December), before the mid-lab change
+### Earlier timed runs (18 December on `1b0f97a`, 19 December on `543cd18` and `8443193`), before the mid-lab change
 
 Stage times in seconds: load_reference / load_order_lines / apply_corrections / load_events / reconcile / build_promo_performance / maintain_tables, then the wall-clock time.
 
@@ -79,7 +79,7 @@ Every complete run of 18 and 19 December gave the same counts (5,089,479 order l
 
 The script loads every file into memory at once, so its memory grows with the data. The largest scale it survives is 2%; at that rate the full history would need roughly 50 GB or more. Even where it runs, its answer is wrong (data_findings.md): it counts November 2025 twice, sees no views or cart adds after July 2025, and counts pending and returned orders as revenue.
 
-### Tuning runs (14 and 15 December, earlier code)
+### Tuning runs (14 and 15 December, earlier code) *(not stored)*
 
 Stage times in seconds: load_reference / load_order_lines / apply_corrections / load_events / reconcile / build_promo_performance / maintain_tables.
 
@@ -90,15 +90,15 @@ Stage times in seconds: load_reference / load_order_lines / apply_corrections / 
 
 Every run produced the same counts: 5,089,479 order lines, 107,493,310 events, 1,884 corrections applied, 74 promotions, and `reconcile` passed each time.
 
-### One month, before the month-run change (15 December)
+### One month, before the month-run change (15 December) *(not stored)*
 
 Run `20261215T082743Z`, `--month 2025-11`: 6 / 34 / 25 / 74 / 166 / 110 / 13 s, 7 min 19 s in total.
 
-- The month itself is reprocessed in 1 min 48 s: only November's order lines (441,589 raw rows across both exports) and only the event folders that can hold November events (4,670,547 events) are read.
+- The month itself is reprocessed in 1 min 48 s: only November's order lines (441,589 raw rows: both November exports, plus 87 November rows that arrived in the October export) and only the event folders that can hold November events (4,670,547 events) are read.
 - Afterwards `reconcile` found the full-history counts unchanged (5,310,290 order lines, 107,923,388 events accounted for), so the month was replaced exactly, with nothing doubled or lost elsewhere.
 - The other 5 min 31 s is `reconcile` (166 s) and the promotion report (110 s) on the whole history, the corrections (25 s), `load_reference` (6 s), maintenance (13 s) and about 11 s of Spark start-up. They run in full on purpose: a month's change can move any baseline within 4 weeks of it, and the checks are worth more than the minutes. Limiting `reconcile` to the reprocessed month would bring a month run to about 5 min; meeting 3 min for the whole run would also need the report to rebuild only the promotions within 4 weeks of the month.
 
-Both were then done: a month run now checks only that month's event ids in `reconcile` (every other check still covers the whole history) and rebuilds only the promotions whose hours or baseline hours touch the month (7 for November). The whole month run went from 7 min 19 s to 2 min 49 s to 3 min 7 s (final timings above), and two month runs in a row left `promo_performance` exactly as the full run built it (`postmortems/2026-12-19-own-drill-same-month-twice.md`).
+Both were then done: a month run now checks only that month's event ids in `reconcile` (every other check still covers the whole history) and rebuilds only the promotions whose hours or baseline hours touch the month (7 for November). The whole month run went from 7 min 19 s to 2 min 49 s to 3 min 7 s on 19 December, and 2 min 53 s to 3 min 4 s on the final code (Final runs, above), and two month runs in a row left `promo_performance` exactly as the full run built it (`postmortems/2026-12-19-own-drill-same-month-twice.md`).
 
 ### Evidence from a stopped run
 
@@ -112,7 +112,7 @@ Run 3 was stopped part way through, with the machine shut down during `build_pro
 
 ### Where the time went before tuning
 
-From the event log of run 1. `load_events` took 945 of the 1,367 s:
+From the event log of run 1 *(not stored)*. `load_events` took 945 of the 1,367 s:
 
 - Listing the 9,199 event file paths: 37 s.
 - Finding repeated event ids (grouping 108 million ids): 121 s.
@@ -133,7 +133,7 @@ Every stage's time was close to its total task time divided by 4: the 4 CPUs wer
 
 - *Read the event folders, not 9,199 file paths.* A few hundred folders list in seconds.
 - *Find repeated ids from the `event_id` column only*, before the quality checks, so Spark reads one column for that step instead of all of them.
-- Result: `load_events` 842 to 845 s in two runs, from 945: **about 100 s saved.** On the 2% dev copy, the same changes took a one-month `load_events` from 40 s to 12 s.
+- Result: `load_events` 842 to 845 s in two runs, from 945: **about 100 s saved.** On the 2% dev copy, the same changes took a one-month `load_events` from 40 s to 12 s *(not stored)*.
 
 **Next step, not taken:** keep the read events on disk between the three uses, so the raw files are read once instead of three times. Estimated saving 2 to 3 min. Not taken because memory already peaked at 5.92 of 6 GiB, and it needs disk space this machine may not have; it would need its own measured run before it could be trusted.
 
@@ -145,9 +145,9 @@ Every stage's time was close to its total task time divided by 4: the 4 CPUs wer
 - **On, 200 partitions, Spark's defaults (what the pipeline used): 108.2 and 109.7 s; 1.20 to 1.39 GB spilled.** Adaptive execution merged the 200 partitions into a few of up to 64 MB each, and those spilled.
 - On, 1,000 partitions to start: 125.2 and 137.1 s; 1.31 GB spilled.
 - On, 200 partitions, no merging: 81.6 and 89.9 s; 0.36 to 0.39 GB spilled.
-- **On, 200 partitions, merged up to 16 MB instead of 64 MB: 79.5 and 81.7 s; 0.29 to 0.30 GB spilled. Kept** (`settings.SHUFFLE_PARTITION_TARGET`): about 27 s, a quarter, off this shuffle, and adaptive execution still splits a skewed join partition if one appears (ADR-006).
+- **On, 200 partitions, merged up to 16 MB instead of 64 MB: 79.5 and 81.7 s, then 80.4 and 73.6 s in a second pair run straight after to check it (all four in `docs/evidence/tuning_experiments.md`); 0.29 to 0.36 GB spilled. Kept** (`settings.SHUFFLE_PARTITION_TARGET`): about 30 s, more than a quarter, off this shuffle, and adaptive execution still splits a skewed join partition if one appears (ADR-006).
 
-The shuffle wrote about 0.8 GB in every setting; what changed was how much of it each task had to hold, and so the spill. The effect on whole runs is in Final runs, below, together with the mid-lab layout change, which landed at the same time; the shuffle setting's own effect is the controlled comparison above.
+The shuffle wrote about 0.8 GB in every setting; what changed was how much of it each task had to hold, and so the spill. The effect on whole runs is in Final runs, above, together with the mid-lab layout change, which landed at the same time; the shuffle setting's own effect is the controlled comparison above.
 
 ### Summary of the change
 
@@ -168,7 +168,7 @@ From `work/experiments/layout_experiment.py`, run on 20 December after the final
 ## Table maintenance, with its effect
 
 - **Compaction:** every full run's `maintain_tables` row in the run log gives the data files before and after; on the four final full runs, 864 data files became 765 in the first and 850 became 765 in each of the others (`docs/evidence/run_log_final_code.md`). Row counts are checked before and after, and maintenance stops if they differ.
-- **Snapshot expiry:** the pipeline keeps 30 days, and the oldest snapshot dates from 14 December, so full runs expire nothing yet. To show the effect, expiry was run on the dev copy with `--retention-days 0`, keeping the last 10 versions of each table: 413 snapshots became 47 across the eight tables, 1,571 data files that only old versions used were deleted (905 of them from `promo_performance`), and every table's row count was unchanged (`docs/evidence/expiry_dev.txt`).
+- **Snapshot expiry:** the pipeline keeps 30 days, and the oldest snapshot dates from 14 December, so full runs expire nothing yet. To show the effect, expiry was run on the dev copy with `--retention-days 0`, keeping the last 10 versions in each table's current line (only 1 to 3 for the four tables replaced whole by each run, which start a new line each time): 413 snapshots became 47 across the eight tables, 1,571 data files that only old versions used were deleted (905 of them from `promo_performance`), and every table's row count was unchanged (`docs/evidence/expiry_dev.txt`).
 - **Orphan clean-up:** after the Drill 1 rehearsal stopped `load_events` during its write on the dev copy, `remove_orphan_files.py` found 23 files (30.2 MB) that no version refers to, deleted them, and found 0 on the next listing (`docs/evidence/orphans_dev.txt`; `postmortems/2026-12-19-drill-1-rehearsal-stopped-mid-write.md`).
 
 ## The cheaper single-machine alternative: DuckDB

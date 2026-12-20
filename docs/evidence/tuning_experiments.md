@@ -1,3 +1,5 @@
+_Made by `work/experiments/tuning_experiment.py` on 19 and 20 December 2026, before evidence blocks were stamped with their run time. The first two blocks came from an earlier version of the script, which labelled the `on-200` case "what the pipeline uses"; the committed version calls it "Spark's defaults" (the same setting: adaptive on, 200 partitions, 64 MB). The first block compares all settings; the second, a pair of 16 MB runs straight after, checks the chosen setting. The last block was run on 20 December after the final runs, on the table in day files, with the script as committed in `d69b266`._
+
 ### Repeat detection over every event (group by event_id)
 - adaptive off, 200 shuffle partitions (Spark's default number), run 1: 97.1 s, 233 tasks, shuffle written 808.5 MB, spill 5,832.2 MB in memory and 355.9 MB on disk, slowest task 3.2 times the median (stage 3: 22.3 s max)
 - adaptive off, 200 shuffle partitions (Spark's default number), run 2: 90.0 s, 233 tasks, shuffle written 800.4 MB, spill 6,905.9 MB in memory and 422.2 MB on disk, slowest task 3.8 times the median (stage 6: 19.7 s max)
