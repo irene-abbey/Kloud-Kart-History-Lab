@@ -5,12 +5,12 @@ _Written 2026-12-20 22:45 UTC from `lake.kloudkart.promo_performance` at snapsho
 Times the usual orders: the promotion's orders against an average baseline week's, lowest, median and highest. Extra takings: delivered revenue after discounts less the baseline's. Millions of cedis.
 
 - **Appliances:** 14 sales; 27.1 / 31.5 / 41.2 times the usual orders; 153.4 extra for 33.9 of discount; lowest order lift 26.0811
-- **Phones and Accessories:** 11 sales; 7.9 / 9.7 / 15.9 times the usual orders; 35.7 extra for 11.5 of discount; lowest order lift 6.9040
-- **Fashion:** 16 sales; 7.7 / 12.5 / 24.0 times the usual orders; 12.7 extra for 3.1 of discount; lowest order lift 6.7143
-- **ALL:** 1 sales; 2.4 / 2.4 / 2.4 times the usual orders; 8.0 extra for 2.7 of discount; lowest order lift 1.4171
-- **Groceries:** 18 sales; 10.9 / 19.7 / 25.7 times the usual orders; 3.6 extra for 1.0 of discount; lowest order lift 9.9322
+- **Phones and Accessories:** 11 sales; 7.9 / 9.7 / 15.9 times the usual orders; 35.7 extra for 11.5 of discount; lowest order lift 6.9
+- **Fashion:** 16 sales; 7.7 / 12.5 / 24.0 times the usual orders; 12.7 extra for 3.1 of discount; lowest order lift 6.7
+- **ALL:** 1 sales; 2.4 / 2.4 / 2.4 times the usual orders; 8.0 extra for 2.7 of discount; lowest order lift 1.4
+- **Groceries:** 18 sales; 10.9 / 19.7 / 25.7 times the usual orders; 3.6 extra for 1.0 of discount; lowest order lift 9.9
 
-- **All 60 reliable promotions:** 2.4 to 41.2 times the usual orders (median 18.2); 213.5 extra for 52.2 of discount, 4.09 of extra takings per cedi of discount; lowest order lift 1.4171
+- **All 60 reliable promotions:** 2.4 to 41.2 times the usual orders (median 18.2); 213.5 extra for 52.2 of discount, 4.09 of extra takings per cedi of discount; lowest order lift 1.4
 
 ## Unreliable results
 

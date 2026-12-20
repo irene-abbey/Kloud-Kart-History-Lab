@@ -56,7 +56,7 @@ def summary_lines(performance) -> list:
         lines.append(
             f"- **{row['category']}:** {row['sales']} sales; {row['fewest']:.1f} / {row['median']:.1f} / "
             f"{row['most']:.1f} times the usual orders; {float(row['extra']) / MILLION:.1f} extra for "
-            f"{float(row['discount']) / MILLION:.1f} of discount; lowest order lift {row['lowest_lift']:.4f}"
+            f"{float(row['discount']) / MILLION:.1f} of discount; lowest order lift {row['lowest_lift']:.1f}"
         )
     total = reliable.agg(*measures).first()
     lines += [
@@ -66,7 +66,7 @@ def summary_lines(performance) -> list:
             f"the usual orders (median {total['median']:.1f}); {float(total['extra']) / MILLION:.1f} extra for "
             f"{float(total['discount']) / MILLION:.1f} of discount, "
             f"{float(total['extra']) / float(total['discount']):.2f} of extra takings per cedi of discount; "
-            f"lowest order lift {total['lowest_lift']:.4f}"
+            f"lowest order lift {total['lowest_lift']:.1f}"
         ),
         "",
         "## Unreliable results",

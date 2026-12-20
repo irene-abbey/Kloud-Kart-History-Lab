@@ -55,6 +55,7 @@ STAGE_NAMES = [name for name, _, _ in STAGES]
 # alone would fail again. Each check points to the stage that wrote what it checks.
 RECONCILE_RESTART = "the stage that wrote the data each failed check names (runbooks/recovery.md, section 8)"
 
+MAX_ERROR_CHARS = 500  # enough for the cause; the full trace is printed in the terminal
 
 def stop_on_sigterm(signum, frame) -> None:
     """Turn a plain kill (SIGTERM) into a normal exit, so the run lock is released on the way out.
@@ -99,8 +100,6 @@ def log_stage(
     row = [(ctx.run_id, stage_no, stage, ctx.dataset, ctx.month, status, started, finished, seconds, counts, error)]
     spark.createDataFrame(row, spark.table(settings.RUN_LOG_TABLE).schema).writeTo(settings.RUN_LOG_TABLE).append()
 
-
-MAX_ERROR_CHARS = 500  # enough for the cause; the full trace is printed in the terminal
 
 
 def short_error(error: Exception) -> str:

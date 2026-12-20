@@ -42,7 +42,6 @@ No. One ordinary computer rebuilds the two years in about 17 minutes and one mon
 
 The Black Friday and pending figures come from the latest export of each month (data findings, *Could not verify*).
 
-
 - **Black Friday 2024:** 2.8 million cedis delivered against 4.0 million on an ordinary Friday, with 7.6 million still pending when the records were sent: a gap, not a result.
 - **Pending orders:** 45 million cedis across the promotions. The figures above count delivered orders only, so they are cautious: in November 2025, the one month sent twice, about 9 in 10 pending orders were later delivered.
 - **Whether sales only move purchases earlier:** this comparison covers the sale hours only.
