@@ -35,4 +35,4 @@ On 18 December the first one-month run on the dev copy failed in `build_promo_pe
 
 ## Changes
 
-- **Next improvement, recorded in `docs/runtime_report.md` (Next steps):** in a one-month run, apply only the corrections for that month's order lines. Estimated saving about 20 s a month run. Not done before submission: it also changes how `applied_corrections` and reconcile count corrections in a month run, which needs its own tests. Owner: Irene Djagbley Abbey. Date: first week of January 2027.
+- **Next improvement, recorded in `docs/runtime_report.md` (Next steps):** in a one-month run, apply only the corrections for that month's order lines. Estimated saving about 20 s a month run. Not done before submission: it also changes how `applied_corrections` and reconcile count corrections in a month run, which needs its own tests. Owner: Irene Djagbley Abbey. Date: by 31 January 2027.

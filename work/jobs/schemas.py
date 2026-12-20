@@ -36,8 +36,9 @@ KNOWN_CHANNELS = ["web", "app", "whatsapp"]
 # the next largest customer is 0.1% (finding 16, ADR-001). The promotion report keeps its
 # orders out of the promotion measures, and the reconciliation checks the rule still matches it.
 # The id is kept in code, not .env, because the rule is a business decision reviewed with the code;
-# it is an internal account number with no name, contact or address attached, and the findings and
-# the notebook call it "the reseller account" rather than printing it.
+# it is an internal account number with no name, contact or address attached. The findings and the
+# notebook's text call it "the reseller account"; the notebook's exploration code still names the id
+# once, as the query that found it.
 RESELLER_CUSTOMER_IDS = [100001]
 # An order line is identified by its order and its line number.
 ORDER_LINE_KEYS = ["order_id", "line_no"]

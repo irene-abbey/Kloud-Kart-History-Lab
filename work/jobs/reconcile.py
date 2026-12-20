@@ -20,6 +20,7 @@ import argparse
 import pyarrow.parquet as pq
 import schemas
 import settings
+import tables
 from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 
@@ -103,8 +104,7 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
     must_equal("repeated_order_line_keys", orders.count() - orders.select("order_id", "line_no").distinct().count(), 0)
     checked_events = events
     if month:
-        start, end = settings.month_bounds(settings.check_month(month))
-        checked_events = events.filter((F.col("event_ts") >= start) & (F.col("event_ts") < end))
+        checked_events = events.filter(tables.time_range("event_ts", settings.check_month(month)))
     must_equal("repeated_event_ids", checked_events.count() - checked_events.select("event_id").distinct().count(), 0)
 
     # 4. Order lines refer to things that exist.
@@ -142,9 +142,9 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
         reseller = F.col("customer_id").isin(schemas.RESELLER_CUSTOMER_IDS)
         counts["reseller_order_lines"] = orders.filter(reseller).count()
         if counts["reseller_order_lines"] == 0:
-            raise ValueError(
-                "No order line belongs to the reseller account (schemas.RESELLER_CUSTOMER_IDS): the reseller "
-                "rule matches no one, so its bulk orders would count as promotion sales. Check the id (ADR-001)."
+            failures.append(
+                "no order line belongs to the reseller account (schemas.RESELLER_CUSTOMER_IDS): the reseller "
+                "rule matches no one, so its bulk orders would count as promotion sales; check the id (ADR-001)"
             )
 
     if failures:
@@ -158,6 +158,5 @@ if __name__ == "__main__":
     parser.add_argument("--month", help="Check the event ids of one month only, for example 2025-11.")
     args = parser.parse_args()
 
-    spark = settings.get_spark("reconcile")
-    print("reconcile finished:", run(spark, args.dataset, args.month))
-    spark.stop()
+    with settings.spark_session("reconcile") as spark:
+        print("reconcile finished:", run(spark, args.dataset, args.month))

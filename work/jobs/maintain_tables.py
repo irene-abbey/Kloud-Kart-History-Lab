@@ -86,7 +86,8 @@ def run(spark, dataset: str, retention_days: int = SNAPSHOT_RETENTION_DAYS) -> d
         counts["manifest_lists_deleted"] += expired["deleted_manifest_lists_count"]
         print(
             f"{table}: data files {files_before} -> {files_after}, snapshots {snapshots_before} -> "
-            f"{snapshots_after}, data files deleted by expiry {expired['deleted_data_files_count']}, "
+            f"{snapshots_after}, manifest lists deleted {expired['deleted_manifest_lists_count']}, "
+            f"data files deleted by expiry {expired['deleted_data_files_count']}, "
             f"rows unchanged ({rows_after})"
         )
     return counts

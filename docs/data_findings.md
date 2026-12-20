@@ -12,7 +12,7 @@ Every count below comes from the full two-year history generated for cohort `coh
 
 ## Sources examined
 
-- **Orders:** 25 monthly Parquet exports, `export_date=YYYY-MM-02`, one row per order line. 5,310,290 rows, with order times from 1 October 2024 00:01 to 30 September 2026 23:59.
+- **Orders:** 25 Parquet exports, 24 of them monthly (`export_date=YYYY-MM-02`) and one extra dated `2026-01-05` (finding 1), one row per order line. 5,310,290 rows, with order times from 1 October 2024 00:01 to 30 September 2026 23:59.
 - **Old clickstream:** the storefront before the platform switch, one file per month in `year=/month=` folders, up to 12 July 2025. 35,338,244 rows.
 - **New clickstream:** the storefront after the switch, in `ingest_date=` folders from 13 July 2025: 96 small files a day until 13 October 2025, then about one a day. 72,585,144 rows.
 - **Products:** one Parquet file, one row per product.
@@ -61,7 +61,7 @@ Every count below comes from the full two-year history generated for cohort `coh
 - **What:** 554,092 curated order lines, 11% of all lines, are `pending` (585,104 in the raw exports, which also hold the 31,012 November lines the second export replaced). Each month was exported once, on the 2nd of the next month, so a line pending then stays pending. Only November got a second export, where 28,123 of the 31,012 changed lines (91%) turned out delivered.
 - **How found:** counting `status` values, and comparing the two November exports. (Notebook: *how did the statuses change* and *what values do the text columns hold*.)
 - **Effect if uncaught:** if pending counts as revenue, some cancelled and returned orders count as sales; if it doesn't, real sales are missed. Late-month orders, and so late-month promotions, are affected most.
-- **Fix:** a decision to record in an ADR, using the November evidence, and listed in the memo as something that couldn't be verified.
+- **Fix:** decided in ADR-001 (revenue is delivered lines only; pending is shown beside it), using the November evidence, and listed in the memo as something that couldn't be verified.
 
 ### 7. Customer ids changed type and format in July 2025
 

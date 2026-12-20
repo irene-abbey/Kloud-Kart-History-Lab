@@ -50,20 +50,19 @@ def find_orphans(spark, table: str) -> list:
 
 def clean_up(args) -> None:
     """List the orphan files of one table, and delete them with --delete."""
-    spark = settings.get_spark("remove_orphan_files")
-    table = settings.CURATED_TABLES[args.table]
-    orphans = find_orphans(spark, table)
-    size_mb = sum(os.path.getsize(path) for path in orphans) / 1_000_000
-    print(f"{table}: {len(orphans)} files ({size_mb:.1f} MB) that no snapshot refers to.")
-    for path in orphans:
-        print("  ", path)
-    if args.delete:
+    with settings.spark_session("remove_orphan_files") as spark:
+        table = settings.CURATED_TABLES[args.table]
+        orphans = find_orphans(spark, table)
+        size_mb = sum(os.path.getsize(path) for path in orphans) / 1_000_000
+        print(f"{table}: {len(orphans)} files ({size_mb:.1f} MB) that no snapshot refers to.")
         for path in orphans:
-            os.remove(path)
-        print(f"Deleted {len(orphans)} files. The table's rows are unchanged: no snapshot used them.")
-    elif orphans:
-        print("Nothing deleted. Rerun with --delete once you are sure no pipeline run is in progress.")
-    spark.stop()
+            print("  ", path)
+        if args.delete:
+            for path in orphans:
+                os.remove(path)
+            print(f"Deleted {len(orphans)} files. The table's rows are unchanged: no snapshot used them.")
+        elif orphans:
+            print("Nothing deleted. Rerun with --delete once you are sure no pipeline run is in progress.")
 
 
 def main() -> None:

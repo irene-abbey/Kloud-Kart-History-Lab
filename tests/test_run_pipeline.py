@@ -56,6 +56,24 @@ def test_a_kill_inside_a_stage_is_written_to_the_run_log_as_stopped(monkeypatch)
     assert logged == [("only_stage", "stopped (killed)")]
 
 
+def test_a_failed_stage_marks_the_later_stages_not_run_and_prints_the_restart(monkeypatch, capsys):
+    logged = []
+
+    def log_stage(spark, ctx, stage_no, stage, **row):
+        logged.append((ctx.run_id, stage, row["status"]))  # reads the run's context, as the real one does
+
+    monkeypatch.setattr(run_pipeline, "log_stage", log_stage)
+
+    def fails(*args):
+        raise ValueError("counts do not add up")
+
+    monkeypatch.setattr(run_pipeline, "STAGES", [("first", fails, "full"), ("second", fails, "full")])
+    monkeypatch.setattr(run_pipeline, "STAGE_NAMES", ["first", "second"])
+    assert run_pipeline.run_stages(None, RUN, 0, 1) is False
+    assert logged == [(RUN.run_id, "first", "failed"), (RUN.run_id, "second", "not run (earlier stage failed)")]
+    assert "--from-stage first" in capsys.readouterr().out
+
+
 def test_a_stop_after_spark_has_gone_is_written_to_the_stopped_runs_file(tmp_path, monkeypatch):
     import settings
 

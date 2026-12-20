@@ -7,7 +7,6 @@ Spark session, so no job repeats them.
 import contextlib
 import os
 import re
-from contextlib import contextmanager
 
 from pyspark.sql import SparkSession
 
@@ -103,7 +102,7 @@ def acquire_run_lock(description: str) -> None:
         lock.write(description)
 
 
-@contextmanager
+@contextlib.contextmanager
 def holding_run_lock(description: str):
     """Hold the run lock for a block of work: every script that changes tables runs inside one."""
     acquire_run_lock(description)

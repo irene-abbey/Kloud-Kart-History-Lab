@@ -68,7 +68,7 @@ spark-submit run_pipeline.py --dataset history
 - One month only: `spark-submit run_pipeline.py --dataset history --month 2025-11`.
 - The 2% practice copy, in its own tables: `KK_NAMESPACE=lake.kloudkart_dev spark-submit run_pipeline.py --dataset dev`.
 - Restart from a failed stage: `--from-stage <stage>`. Rebuild the curated tables only: `--to-stage load_events`.
-- Access while running: JupyterLab at `http://localhost:8888`, pasting your `JUPYTER_TOKEN` at the login prompt (a token in the address would stay in the browser history), and the Spark UI at `http://localhost:4040`.
+- Access while running: JupyterLab at `http://localhost:8888`, pasting your `JUPYTER_TOKEN` at the login prompt (a token in the address would stay in the browser history), and the Spark UI at `http://localhost:4040`. The compose file passes `JUPYTER_TOKEN` to the container through `environment:`, as the course bundle does, so `docker inspect` shows it: use a token for this lab only and keep the ports on this machine.
 - Stop the environment: `docker compose down`. Never add `-v`: it deletes the generated data and every curated table.
 - Checking a run, recovering from a failure and rolling a table back: [`runbooks/recovery.md`](runbooks/recovery.md).
 

@@ -83,9 +83,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Summarise promo_performance per category.")
     parser.add_argument("--out", default="/home/jovyan/work/promo_summary.md", help="where to write the summary")
     args = parser.parse_args()
-    spark = settings.get_spark("promo_summary")
-    lines = summary_lines(spark.table(settings.PROMO_PERFORMANCE_TABLE))
-    spark.stop()
+    with settings.spark_session("promo_summary") as spark:
+        lines = summary_lines(spark.table(settings.PROMO_PERFORMANCE_TABLE))
     with open(args.out, "w", encoding="utf-8") as handle:
         handle.write("\n".join(lines) + "\n")
     print("\n".join(lines))

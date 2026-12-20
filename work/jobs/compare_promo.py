@@ -20,14 +20,13 @@ def main() -> None:
     parser.add_argument("snapshot_id", type=int, help="the snapshot to compare with, from table_history.py")
     args = parser.parse_args()
 
-    spark = settings.get_spark("compare_promo")
-    table = settings.PROMO_PERFORMANCE_TABLE
-    now = spark.table(table)
-    before = spark.sql(f"SELECT * FROM {table} VERSION AS OF {args.snapshot_id}")
-    print(f"rows now: {now.count()}, rows in snapshot {args.snapshot_id}: {before.count()}")
-    differ_now = now.exceptAll(before).count()
-    gone_or_changed = before.exceptAll(now).count()
-    spark.stop()
+    with settings.spark_session("compare_promo") as spark:
+        table = settings.PROMO_PERFORMANCE_TABLE
+        now = spark.table(table)
+        before = spark.sql(f"SELECT * FROM {table} VERSION AS OF {args.snapshot_id}")
+        print(f"rows now: {now.count()}, rows in snapshot {args.snapshot_id}: {before.count()}")
+        differ_now = now.exceptAll(before).count()
+        gone_or_changed = before.exceptAll(now).count()
     print(f"rows now that differ from the snapshot: {differ_now}")
     print(f"rows in the snapshot that are gone or changed now: {gone_or_changed}")
     if differ_now or gone_or_changed:

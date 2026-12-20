@@ -195,7 +195,7 @@ def run_stages(spark, ctx: RunContext, first: int, last: int) -> bool:
             if log_or_record(spark, ctx, stage_no, stage, "failed", now, finished=finished, error=short_error(error)):
                 for later in range(position + 1, len(STAGES)):
                     status = "skipped (--to-stage)" if later > last else "not run (earlier stage failed)"
-                    log_stage(spark, run, later + 1, STAGE_NAMES[later], status=status, started=now)
+                    log_stage(spark, ctx, later + 1, STAGE_NAMES[later], status=status, started=now)
             restart = RECONCILE_RESTART if stage == "reconcile" else stage
             print(
                 f"Stage {stage} failed after {(finished - now).total_seconds():.0f}s. Later stages not run. "
@@ -223,9 +223,6 @@ if __name__ == "__main__":
     stage_range(args.from_stage, args.to_stage)  # refuse a wrong range before starting Spark
 
     signal.signal(signal.SIGTERM, stop_on_sigterm)
-    spark = settings.get_spark("run_pipeline")
-    try:
+    with settings.spark_session("run_pipeline") as spark:
         succeeded = run(spark, args.dataset, args.month, args.from_stage, args.to_stage)
-    finally:
-        spark.stop()
     sys.exit(0 if succeeded else 1)
