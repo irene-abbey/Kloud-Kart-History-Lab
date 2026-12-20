@@ -5,7 +5,7 @@ removed, and the row count after it. Then the table's columns, its partitioning 
 and its data files by the partitioning they were written with. Used to see what state a
 table was left in after a failed or stopped run, to choose a snapshot to roll back to
 (runbooks/recovery.md, sections 7 and 10), and to show that a layout change rewrote
-nothing (ADR-004).
+nothing (ADR-003).
 
     spark-submit table_history.py order_lines
 """

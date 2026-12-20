@@ -79,9 +79,7 @@ def read_exports(spark, base: str) -> DataFrame:
 
 def reject_reason():
     """The first check a row fails, or null when it passes them all."""
-    in_history = (F.col("order_ts") >= F.lit(settings.HISTORY_START).cast("timestamp")) & (
-        F.col("order_ts") < F.lit(settings.HISTORY_END).cast("timestamp")
-    )
+    in_history = tables.time_range("order_ts", None)
     return (
         F.when(F.col("order_id").isNull() | F.col("line_no").isNull(), schemas.REASON_MISSING_ORDER_KEY)
         .when(~F.col("customer_ok"), schemas.REASON_BAD_CUSTOMER_ID)
@@ -112,7 +110,7 @@ def split_latest(rows: DataFrame) -> tuple[DataFrame, DataFrame]:
     rejected with their own reason.
     """
     has_key = F.col("order_id").isNotNull() & F.col("line_no").isNotNull()
-    latest_first = Window.partitionBy("order_id", "line_no").orderBy(
+    latest_first = Window.partitionBy(*schemas.ORDER_LINE_KEYS).orderBy(
         F.col("exported_at").desc(), F.col("export_date").desc()
     )
     ranked = rows.withColumn("export_rank", F.when(has_key, F.row_number().over(latest_first)).otherwise(1))
@@ -170,9 +168,10 @@ if __name__ == "__main__":
     parser.add_argument("--month", help="Reprocess one month only, for example 2025-11.")
     args = parser.parse_args()
 
-    spark = settings.get_spark("load_order_lines")
-    print("load_order_lines finished:", run(spark, args.dataset, args.month))
-    # Reloading order lines puts back the discounts as exported, which undoes Finance's
-    # corrections on those lines until they are applied again.
-    print("Order lines now hold the exported discounts, without Finance's corrections. Use run_pipeline.py.")
-    spark.stop()
+    with settings.holding_run_lock(f"load_order_lines on {args.dataset}"):
+        spark = settings.get_spark("load_order_lines")
+        print("load_order_lines finished:", run(spark, args.dataset, args.month))
+        # Reloading order lines puts back the discounts as exported, which undoes Finance's
+        # corrections on those lines until they are applied again.
+        print("Order lines now hold the exported discounts, without Finance's corrections. Use run_pipeline.py.")
+        spark.stop()

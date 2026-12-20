@@ -15,7 +15,7 @@ def reasons(spark, rows):
     return [r["why"] for r in frame.select(apply_corrections.reject_reason().alias("why")).collect()]
 
 
-PROMO = apply_corrections.PROMO_CORRECTION_REASON
+PROMO = schemas.PROMO_CORRECTION_REASON
 
 
 def test_a_valid_promotion_correction_passes(spark):

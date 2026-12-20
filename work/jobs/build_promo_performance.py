@@ -8,7 +8,7 @@ Decisions (each recorded in an ADR):
   pending_revenue_ghs (finding 6); cancelled and returned lines count as neither.
   orders counts orders with a delivered or pending line, so lift_orders measures
   demand and lift_revenue measures delivered value: the two describe different
-  groups of orders on purpose (ADR-002).
+  groups of orders on purpose (ADR-001).
 - The baseline is the same hours on the same weekday in the 4 weeks before the promotion.
   A baseline week is left out if any of its hours falls before the history, on 12 or 13 July
   2025 (finding 9), or inside another promotion that covers the same products, so the
@@ -38,14 +38,13 @@ EXCLUDED_DAYS = ["2025-07-12", "2025-07-13"]
 # Below these, a lift is too noisy to act on: one order more or less moves it by several percent.
 MIN_ORDERS = 30
 MIN_BASELINE_WEEKS = 2
-ALL_PRODUCTS = "ALL"  # the promotion calendar's category for promotions on the whole store
 
 VIEW = schemas.EVENT_TYPE_NAMES["page_view"]
 CART_ADD = schemas.EVENT_TYPE_NAMES["cart_add"]
 PURCHASE = schemas.EVENT_TYPE_NAMES["purchase"]
 MEASURES = ["views", "cart_adds", "purchases", "orders", "revenue_ghs", "pending_revenue_ghs", "discount_ghs"]
 # One account buys like a reseller: 35% of all order value and up to 200 units a line, when
-# the next largest customer is 0.1% (finding 16, ADR-007). Its orders are left out of the measures
+# the next largest customer is 0.1% (finding 16, ADR-001). Its orders are left out of the measures
 # above, so one bulk order cannot make a promotion look like a success, and reported on
 # their own in the promotion's window.
 RESELLER_CUSTOMER_IDS = [100001]
@@ -60,7 +59,9 @@ REPORT_MONEY = "decimal(14, 2)"
 def with_all_products(hourly: DataFrame, sums: list) -> DataFrame:
     """Add rows for the whole store (category ALL) next to the per-category rows."""
     whole_store = (
-        hourly.groupBy("hour").agg(*[F.sum(c).alias(c) for c in sums]).withColumn("category", F.lit(ALL_PRODUCTS))
+        hourly.groupBy("hour")
+        .agg(*[F.sum(c).alias(c) for c in sums])
+        .withColumn("category", F.lit(schemas.ALL_PRODUCTS))
     )
     return hourly.unionByName(whole_store)
 
@@ -102,7 +103,9 @@ def hourly_orders(order_lines: DataFrame, events: DataFrame, products: DataFrame
 
     # Orders are counted separately for the whole store: an order with lines in two
     # categories is one order, not two, so the categories can't simply be added up.
-    return per_hour(["hour", "category"]).unionByName(per_hour(["hour"]).withColumn("category", F.lit(ALL_PRODUCTS)))
+    return per_hour(["hour", "category"]).unionByName(
+        per_hour(["hour"]).withColumn("category", F.lit(schemas.ALL_PRODUCTS))
+    )
 
 
 def hourly_events(events: DataFrame, products: DataFrame) -> DataFrame:
@@ -147,8 +150,8 @@ def baseline_week_problems(hours: DataFrame, promotions: DataFrame) -> DataFrame
     )
     overlaps_promotion = (
         (F.col("other_category") == F.col("category"))
-        | (F.col("other_category") == ALL_PRODUCTS)
-        | (F.col("category") == ALL_PRODUCTS)
+        | (F.col("other_category") == schemas.ALL_PRODUCTS)
+        | (F.col("category") == schemas.ALL_PRODUCTS)
     )
     flagged = (
         hours.filter(F.col("week") > 0)
@@ -173,8 +176,8 @@ def concurrent_promotions(hours: DataFrame) -> DataFrame:
     )
     same_products = (
         (F.col("other_category") == F.col("category"))
-        | (F.col("other_category") == ALL_PRODUCTS)
-        | (F.col("category") == ALL_PRODUCTS)
+        | (F.col("other_category") == schemas.ALL_PRODUCTS)
+        | (F.col("category") == schemas.ALL_PRODUCTS)
     )
     return (
         own.join(other, "hour")
@@ -224,10 +227,10 @@ def build(
         hours = all_hours.filter(F.col("promo_code").isin(codes))
         first, last = hours.agg(F.min("hour"), F.max("hour")).first()
         margin = F.expr(f"INTERVAL {MARGIN_DAYS} DAY")
-        lo = F.lit(first) - margin
-        hi = F.lit(last) + F.expr("INTERVAL 1 HOUR") + margin
-        events = events.filter((F.col("event_ts") >= lo) & (F.col("event_ts") < hi))
-        order_lines = order_lines.filter((F.col("order_ts") >= lo) & (F.col("order_ts") < hi))
+        read_from = F.lit(first) - margin
+        read_until = F.lit(last) + F.expr("INTERVAL 1 HOUR") + margin
+        events = events.filter((F.col("event_ts") >= read_from) & (F.col("event_ts") < read_until))
+        order_lines = order_lines.filter((F.col("order_ts") >= read_from) & (F.col("order_ts") < read_until))
         built = promotions.filter(F.col("promo_code").isin(codes))
 
     hourly = (
@@ -369,6 +372,7 @@ if __name__ == "__main__":
     parser.add_argument("--month", help="Rebuild only the promotions this month can change, for example 2025-11.")
     args = parser.parse_args()
 
-    spark = settings.get_spark("build_promo_performance")
-    print("build_promo_performance finished:", run(spark, args.dataset, args.month))
-    spark.stop()
+    with settings.holding_run_lock(f"build_promo_performance on {args.dataset}"):
+        spark = settings.get_spark("build_promo_performance")
+        print("build_promo_performance finished:", run(spark, args.dataset, args.month))
+        spark.stop()

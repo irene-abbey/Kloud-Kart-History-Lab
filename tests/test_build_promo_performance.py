@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 import build_promo_performance as bpp
+import schemas
 
 
 def at(hour):
@@ -13,7 +14,7 @@ def at(hour):
 def test_overlaps_are_found_by_category_and_store_wide_only(spark):
     hours = spark.createDataFrame(
         [
-            ("BF", bpp.ALL_PRODUCTS, 0, at(9)),
+            ("BF", schemas.ALL_PRODUCTS, 0, at(9)),
             ("FS-PH", "Phones and Accessories", 0, at(9)),
             ("FS-GR", "Groceries", 0, at(20)),
             ("FS-PH", "Phones and Accessories", 1, at(20)),  # a baseline week, not the promotion

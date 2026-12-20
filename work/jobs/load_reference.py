@@ -24,6 +24,9 @@ def load_products(spark, base: str) -> int:
     count = products.count()
     if count == 0:
         raise ValueError(f"{path} has no products. Stopped before writing.")
+    missing = products.filter(F.col("product_id").isNull() | F.col("category").isNull()).count()
+    if missing:
+        raise ValueError(f"{missing} products have no id or no category in {path}. Stopped before writing.")
     duplicates = count - products.select("product_id").distinct().count()
     if duplicates:
         raise ValueError(f"{duplicates} product ids appear more than once in {path}. Stopped before writing.")
@@ -33,7 +36,11 @@ def load_products(spark, base: str) -> int:
 
 
 def load_promotions(spark, base: str) -> int:
-    """Check, read, type and store the promotion calendar. Returns the number of promotions."""
+    """Check, read, type and store the promotion calendar. Returns the number of promotions.
+
+    Runs after load_products: a promotion's category and hero product must exist in the
+    product list, or its views and lift would silently come out as zero and empty.
+    """
     path = f"{base}/reference/promotions.csv"
     schemas.check_csv_header(path, schemas.PROMOTION_COLUMNS)
     raw = (
@@ -63,6 +70,22 @@ def load_promotions(spark, base: str) -> int:
     duplicates = count - promotions.select("promo_code").distinct().count()
     if duplicates:
         raise ValueError(f"{duplicates} promo codes appear more than once in {path}. Stopped before writing.")
+    products = spark.table(settings.PRODUCTS_TABLE)
+    categories = [row["category"] for row in products.select("category").distinct().collect()]
+    bad = promotions.join(products.select(F.col("product_id").alias("hero_product_id")), "hero_product_id", "left_anti")
+    problems = {
+        "have no promo code": promotions.filter(F.col("promo_code").isNull()).count(),
+        "have a discount_pct missing or outside 1 to 100": promotions.filter(
+            F.col("discount_pct").isNull() | ~F.col("discount_pct").between(1, 100)
+        ).count(),
+        "have a category that is not in the product list": promotions.filter(
+            ~F.col("category").isin(categories + [schemas.ALL_PRODUCTS]) | F.col("category").isNull()
+        ).count(),
+        "have a hero product that is not in the product list": bad.filter(F.col("hero_product_id").isNotNull()).count(),
+    }
+    found = [f"{n} promotions {what}" for what, n in problems.items() if n]
+    if found:
+        raise ValueError(f"{'; '.join(found)} in {path}. Stopped before writing.")
 
     promotions.writeTo(settings.PROMOTIONS_TABLE).using("iceberg").createOrReplace()
     return count
@@ -82,7 +105,8 @@ if __name__ == "__main__":
     parser.add_argument("--dataset", choices=settings.DATASETS, default="history")
     args = parser.parse_args()
 
-    spark = settings.get_spark("load_reference")
-    counts = run(spark, args.dataset)
-    print("load_reference finished:", counts)
-    spark.stop()
+    with settings.holding_run_lock(f"load_reference on {args.dataset}"):
+        spark = settings.get_spark("load_reference")
+        counts = run(spark, args.dataset)
+        print("load_reference finished:", counts)
+        spark.stop()

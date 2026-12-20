@@ -41,22 +41,6 @@ PLATFORMS = {
     },
 }
 
-COLUMNS = [
-    "event_id",
-    "session_id",
-    "customer_id",
-    "product_id",
-    "event_type",
-    "event_ts",
-    "price_ghs",
-    "device",
-    "city",
-    "referrer",
-    "order_id",
-    "platform",
-    "app_version",
-]
-
 
 def folder_date(version: str):
     """The date of the folder a row came from: the first of the month (old) or the ingest day (new)."""
@@ -137,9 +121,7 @@ def curated_values(rows: DataFrame) -> DataFrame:
 
 def reject_reason():
     """The first check a row fails, or null when it passes them all."""
-    in_history = (F.col("event_ts") >= F.lit(settings.HISTORY_START).cast("timestamp")) & (
-        F.col("event_ts") < F.lit(settings.HISTORY_END).cast("timestamp")
-    )
+    in_history = tables.time_range("event_ts", None)
     return (
         F.when(F.col("event_id").isNull(), schemas.REASON_MISSING_EVENT_ID)
         .when(F.col("event_ts").isNull() | ~in_history, schemas.REASON_EVENT_TIME_OUTSIDE_HISTORY)
@@ -279,6 +261,7 @@ if __name__ == "__main__":
     parser.add_argument("--month", help="Reprocess one month only, for example 2025-11.")
     args = parser.parse_args()
 
-    spark = settings.get_spark("load_events")
-    print("load_events finished:", run(spark, args.dataset, args.month))
-    spark.stop()
+    with settings.holding_run_lock(f"load_events on {args.dataset}"):
+        spark = settings.get_spark("load_events")
+        print("load_events finished:", run(spark, args.dataset, args.month))
+        spark.stop()

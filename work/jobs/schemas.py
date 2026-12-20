@@ -27,11 +27,17 @@ from pyspark.sql.types import (
 MONEY = DecimalType(12, 2)
 
 # Vocabularies used by more than one stage, defined once here.
-# Order statuses (findings 1 and 6). Revenue counts DELIVERED; PENDING is shown apart (ADR-002).
+# Order statuses (findings 1 and 6). Revenue counts DELIVERED; PENDING is shown apart (ADR-001).
 DELIVERED = "delivered"
 PENDING = "pending"
 KNOWN_STATUSES = [DELIVERED, PENDING, "cancelled", "returned"]
 KNOWN_CHANNELS = ["web", "app", "whatsapp"]
+# An order line is identified by its order and its line number.
+ORDER_LINE_KEYS = ["order_id", "line_no"]
+# The only reason in Finance's list that describes a missing promotion discount (finding 4).
+PROMO_CORRECTION_REASON = "promo discount not recorded on app orders"
+# The promotion calendar's category for promotions on the whole store (Black Friday).
+ALL_PRODUCTS = "ALL"
 # Free items: a promo code that is not in the calendar, with a 0.00 price and discount by
 # design (data_findings.md, what looked wrong but isn't).
 FREE_ITEM_CODE = "FREEGIFT"

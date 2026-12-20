@@ -77,11 +77,8 @@ def main() -> None:
         clean_up(args)
         return
     # Held for the whole listing and deleting, so no run can start and write new files meanwhile.
-    settings.acquire_run_lock(f"remove_orphan_files --delete on {args.table}")
-    try:
+    with settings.holding_run_lock(f"remove_orphan_files --delete on {args.table}"):
         clean_up(args)
-    finally:
-        settings.release_run_lock()
 
 
 if __name__ == "__main__":

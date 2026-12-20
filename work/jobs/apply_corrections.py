@@ -23,9 +23,7 @@ from pyspark.sql import DataFrame, Window
 from pyspark.sql import functions as F
 
 SOURCE = "corrections"
-# The only reason that describes a missing promotion discount (finding 4).
-PROMO_CORRECTION_REASON = "promo discount not recorded on app orders"
-KEYS = ["order_id", "line_no"]
+KEYS = schemas.ORDER_LINE_KEYS
 
 
 def read_corrections(spark, base: str) -> DataFrame:
@@ -54,7 +52,7 @@ def reject_reason():
         .when(F.col("correct_discount_ghs") < 0, schemas.REASON_NEGATIVE_CORRECTION)
         .when(F.col("line_found").isNull(), schemas.REASON_LINE_NOT_FOUND)
         .when(
-            F.col("reason").isNull() | (F.col("reason") != PROMO_CORRECTION_REASON),
+            F.col("reason").isNull() | (F.col("reason") != schemas.PROMO_CORRECTION_REASON),
             schemas.REASON_NOT_PROMO_CORRECTION,
         )
         .when(F.col("promo_code").isNull(), schemas.REASON_LINE_WITHOUT_PROMO)
@@ -75,15 +73,15 @@ def build(spark, base: str, order_lines: DataFrame):
     # Copies that disagree on the discount: apply none, because there is no way to tell which is right.
     same_line = Window.partitionBy(*KEYS)
     latest_first = same_line.orderBy(F.col("raised_on").desc_nulls_last(), "record")
-    ranked = passed.withColumn("values", F.size(F.collect_set("correct_discount_ghs").over(same_line))).withColumn(
-        "copy", F.row_number().over(latest_first)
-    )
-    apply = ranked.filter((F.col("values") == 1) & (F.col("copy") == 1)).select(
+    ranked = passed.withColumn(
+        "distinct_discounts", F.size(F.collect_set("correct_discount_ghs").over(same_line))
+    ).withColumn("copy_rank", F.row_number().over(latest_first))
+    apply = ranked.filter((F.col("distinct_discounts") == 1) & (F.col("copy_rank") == 1)).select(
         *KEYS, "correct_discount_ghs", F.col("reason").alias("correction_reason")
     )
-    duplicates = ranked.filter((F.col("values") > 1) | (F.col("copy") > 1)).withColumn(
+    duplicates = ranked.filter((F.col("distinct_discounts") > 1) | (F.col("copy_rank") > 1)).withColumn(
         "reason_rejected",
-        F.when(F.col("values") > 1, schemas.REASON_CONFLICTING_CORRECTIONS).otherwise(
+        F.when(F.col("distinct_discounts") > 1, schemas.REASON_CONFLICTING_CORRECTIONS).otherwise(
             schemas.REASON_COPY_OF_CORRECTION
         ),
     )
@@ -145,6 +143,7 @@ if __name__ == "__main__":
     parser.add_argument("--dataset", choices=settings.DATASETS, default="history")
     args = parser.parse_args()
 
-    spark = settings.get_spark("apply_corrections")
-    print("apply_corrections finished:", run(spark, args.dataset))
-    spark.stop()
+    with settings.holding_run_lock(f"apply_corrections on {args.dataset}"):
+        spark = settings.get_spark("apply_corrections")
+        print("apply_corrections finished:", run(spark, args.dataset))
+        spark.stop()

@@ -19,7 +19,7 @@ import schemas
 import settings
 from pyspark.sql import functions as F
 
-KEYS = ["order_id", "line_no"]
+KEYS = schemas.ORDER_LINE_KEYS
 
 
 def candidate_snapshots(spark, limit: int = 12) -> list:

@@ -3,6 +3,8 @@
 import pytest
 import run_pipeline
 
+RUN = run_pipeline.RunContext("20261219T000000Z", "history", None)
+
 
 def test_no_options_run_every_stage():
     assert run_pipeline.stage_range(None, None) == (0, len(run_pipeline.STAGES) - 1)
@@ -41,7 +43,7 @@ def test_from_stage_after_to_stage_is_refused():
 
 def test_a_kill_inside_a_stage_is_written_to_the_run_log_as_stopped(monkeypatch):
     logged = []
-    monkeypatch.setattr(run_pipeline, "log_stage", lambda *args, **kwargs: logged.append((args[3], args[6])))
+    monkeypatch.setattr(run_pipeline, "log_stage", lambda *args, **kwargs: logged.append((args[3], kwargs["status"])))
 
     def killed(*args):
         run_pipeline.stop_on_sigterm(15, None)
@@ -49,7 +51,7 @@ def test_a_kill_inside_a_stage_is_written_to_the_run_log_as_stopped(monkeypatch)
     monkeypatch.setattr(run_pipeline, "STAGES", [("only_stage", killed, "full")])
     monkeypatch.setattr(run_pipeline, "STAGE_NAMES", ["only_stage"])
     with pytest.raises(SystemExit):
-        run_pipeline.run_stages(None, "run", "history", None, 0, 0)
+        run_pipeline.run_stages(None, RUN, 0, 0)
     assert logged == [("only_stage", "stopped (killed)")]
 
 
@@ -69,7 +71,7 @@ def test_a_stop_after_spark_has_gone_is_written_to_the_stopped_runs_file(tmp_pat
     monkeypatch.setattr(run_pipeline, "STAGES", [("only_stage", ctrl_c, "full")])
     monkeypatch.setattr(run_pipeline, "STAGE_NAMES", ["only_stage"])
     with pytest.raises(KeyboardInterrupt):
-        run_pipeline.run_stages(None, "20261219T000000Z", "history", None, 0, 0)
+        run_pipeline.run_stages(None, RUN, 0, 0)
     line = stopped_file.read_text()
     assert "run 20261219T000000Z" in line and "stopped (Ctrl+C) in only_stage" in line
 
@@ -89,5 +91,24 @@ def test_a_stop_is_still_raised_when_the_stopped_runs_file_cannot_be_written(tmp
     monkeypatch.setattr(run_pipeline, "STAGES", [("only_stage", ctrl_c, "full")])
     monkeypatch.setattr(run_pipeline, "STAGE_NAMES", ["only_stage"])
     with pytest.raises(KeyboardInterrupt):
-        run_pipeline.run_stages(None, "20261219T000000Z", "history", None, 0, 0)
+        run_pipeline.run_stages(None, RUN, 0, 0)
     assert "stopped (Ctrl+C) in only_stage" in capsys.readouterr().out
+
+
+def test_a_failure_after_spark_has_died_is_written_to_the_stopped_runs_file(tmp_path, monkeypatch):
+    import settings
+
+    stopped_file = tmp_path / "stopped_runs.log"
+    monkeypatch.setattr(settings, "STOPPED_RUNS_FILE", str(stopped_file))
+
+    def spark_gone(*args, **kwargs):
+        raise RuntimeError("Spark has stopped")
+
+    def out_of_memory(*args):
+        raise RuntimeError("Python worker exited unexpectedly")
+
+    monkeypatch.setattr(run_pipeline, "log_stage", spark_gone)
+    monkeypatch.setattr(run_pipeline, "STAGES", [("only_stage", out_of_memory, "full"), ("next", None, "full")])
+    monkeypatch.setattr(run_pipeline, "STAGE_NAMES", ["only_stage", "next"])
+    assert run_pipeline.run_stages(None, RUN, 0, 1) is False
+    assert "failed in only_stage" in stopped_file.read_text()

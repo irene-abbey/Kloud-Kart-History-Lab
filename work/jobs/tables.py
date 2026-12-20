@@ -4,9 +4,10 @@ way of recording rejected rows.
 order_lines, events, rejected_rows and run_log are created here, with their columns,
 types and partitioning, so their shape is written in one place; jobs call
 ensure_tables() before writing. Tables made before the mid-lab requirement changes
-are brought to the same shape in place by evolve_tables(), without rewriting any data. products, promotions, promo_performance and
-applied_corrections are rebuilt whole on every run (createOrReplace), so their shape
-is the select in the job that builds them.
+are brought to the same shape in place by evolve_tables(), without rewriting any
+data. products, promotions, promo_performance and applied_corrections are rebuilt
+whole on every run (createOrReplace), so their shape is the select in the job that
+builds them.
 """
 
 import settings
@@ -40,7 +41,7 @@ PARTITIONED BY (months(order_ts))
 
 # Clickstream events from both storefront platforms, with one set of event names,
 # prices in cedis and guests marked the same way. Split by day of event_ts, because
-# Adwoa's questions look at recent days (mid-lab change; ADR-004).
+# Adwoa's questions look at recent days (mid-lab change; ADR-003).
 EVENTS_DDL = f"""
 CREATE TABLE IF NOT EXISTS {settings.EVENTS_TABLE} (
     event_id     STRING,

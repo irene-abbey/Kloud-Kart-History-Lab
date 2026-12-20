@@ -6,6 +6,7 @@ Spark session, so no job repeats them.
 
 import os
 import re
+from contextlib import contextmanager
 
 from pyspark.sql import SparkSession
 
@@ -87,6 +88,16 @@ def acquire_run_lock(description: str) -> None:
         lock.write(description)
 
 
+@contextmanager
+def holding_run_lock(description: str):
+    """Hold the run lock for a block of work: every script that changes tables runs inside one."""
+    acquire_run_lock(description)
+    try:
+        yield
+    finally:
+        release_run_lock()
+
+
 def release_run_lock() -> None:
     """Remove the run lock. Missing is fine: there is nothing to release."""
     try:
@@ -133,9 +144,21 @@ def month_bounds(month: str) -> tuple[str, str]:
     return f"{month}-01", f"{following}-01"
 
 
+# After a shuffle, adaptive execution merges small partitions up to this size. Spark's 64 MB
+# made the pipeline's heaviest shuffle (grouping 107 million events by id) spill 1.2 to 1.4 GB
+# to disk and take 108 to 110 s; 16 MB took 80 to 82 s with 0.3 GB spilled (docs/runtime_report.md,
+# tuning step 3; docs/evidence/tuning_experiments.md).
+SHUFFLE_PARTITION_TARGET = "16MB"
+
+
 def get_spark(app_name: str) -> SparkSession:
     """Start (or reuse) the Spark session and make sure the namespace exists."""
-    spark = SparkSession.builder.appName(app_name).config("spark.sql.session.timeZone", SESSION_TIME_ZONE).getOrCreate()
+    spark = (
+        SparkSession.builder.appName(app_name)
+        .config("spark.sql.session.timeZone", SESSION_TIME_ZONE)
+        .config("spark.sql.adaptive.advisoryPartitionSizeInBytes", SHUFFLE_PARTITION_TARGET)
+        .getOrCreate()
+    )
     # Show only warnings and errors, so each job's own messages stay readable.
     spark.sparkContext.setLogLevel("WARN")
     spark.sql(f"CREATE NAMESPACE IF NOT EXISTS {NAMESPACE}")

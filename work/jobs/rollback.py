@@ -23,11 +23,8 @@ def main() -> None:
     parser.add_argument("snapshot_id", type=int, help="the snapshot to return to, from table_history.py")
     parser.add_argument("--confirm", metavar="TABLE", help="the table name again, to roll back for real")
     args = parser.parse_args()
-    settings.acquire_run_lock(f"rollback of {args.table}")
-    try:
+    with settings.holding_run_lock(f"rollback of {args.table}"):
         roll_back(args)
-    finally:
-        settings.release_run_lock()
 
 
 def roll_back(args) -> None:

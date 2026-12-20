@@ -5,8 +5,12 @@ target-version = "py313"
 extend-exclude = ["generate_history.py", "analyst_promo_report.py"]
 
 [lint]
-extend-select = ["I"]
+extend-select = ["I", "E501"]
 
 [format]
 # The exploration notebook is kept exactly as it was run, so its saved outputs match its code.
 exclude = ["*.ipynb"]
+
+[lint.per-file-ignores]
+# The notebook's code is kept as it was run, so its saved outputs still match it.
+"*.ipynb" = ["E501"]

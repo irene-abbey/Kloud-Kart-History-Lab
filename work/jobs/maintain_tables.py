@@ -89,10 +89,7 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
 
-    settings.acquire_run_lock(f"maintain_tables on {args.dataset}")
-    try:
+    with settings.holding_run_lock(f"maintain_tables on {args.dataset}"):
         spark = settings.get_spark("maintain_tables")
         print("maintain_tables finished:", run(spark, args.dataset, args.retention_days))
         spark.stop()
-    finally:
-        settings.release_run_lock()

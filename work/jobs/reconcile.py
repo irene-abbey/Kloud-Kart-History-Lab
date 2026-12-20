@@ -20,6 +20,7 @@ import argparse
 import pyarrow.parquet as pq
 import schemas
 import settings
+from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 
 
@@ -37,6 +38,21 @@ def raw_parquet_rows(folder: str, versions: dict) -> int:
 def rejected_rows(spark, source: str) -> int:
     """How many rows rejected_rows holds for one source."""
     return spark.table(settings.REJECTED_ROWS_TABLE).filter(F.col("source") == source).count()
+
+
+def corrections_not_in_order_lines(applied: DataFrame, orders: DataFrame) -> DataFrame:
+    """Applied corrections whose line is missing, or lacks the corrected discount or its reason."""
+    expected = applied.select(*schemas.ORDER_LINE_KEYS, "correct_discount_ghs", F.col("correction_reason").alias("why"))
+    return expected.join(orders, schemas.ORDER_LINE_KEYS, "left").filter(
+        F.col("discount_ghs").isNull()
+        | (F.col("discount_ghs") != F.col("correct_discount_ghs"))
+        | ~F.col("correction_reason").eqNullSafe(F.col("why"))
+    )
+
+
+def reasons_without_correction(orders: DataFrame, applied: DataFrame) -> DataFrame:
+    """Order lines that carry a correction reason with no applied correction behind it (mid-lab change)."""
+    return orders.filter(F.col("correction_reason").isNotNull()).join(applied, schemas.ORDER_LINE_KEYS, "left_anti")
 
 
 def run(spark, dataset: str, month: str | None = None) -> dict:
@@ -80,27 +96,8 @@ def run(spark, dataset: str, month: str | None = None) -> dict:
         applied.count() + rejected_rows(spark, "corrections"),
         counts["raw_corrections"],
     )
-    # Each applied correction shows in order_lines with its discount and its reason, and no
-    # line carries a reason without a correction behind it (mid-lab change).
-    expected = applied.select("order_id", "line_no", "correct_discount_ghs", F.col("correction_reason").alias("why"))
-    must_equal(
-        "applied_corrections_not_in_order_lines",
-        expected.join(orders, ["order_id", "line_no"], "left")
-        .filter(
-            F.col("discount_ghs").isNull()
-            | (F.col("discount_ghs") != F.col("correct_discount_ghs"))
-            | ~F.col("correction_reason").eqNullSafe(F.col("why"))
-        )
-        .count(),
-        0,
-    )
-    must_equal(
-        "corrected_lines_not_in_applied",
-        orders.filter(F.col("correction_reason").isNotNull())
-        .join(applied, ["order_id", "line_no"], "left_anti")
-        .count(),
-        0,
-    )
+    must_equal("applied_corrections_not_in_order_lines", corrections_not_in_order_lines(applied, orders).count(), 0)
+    must_equal("corrected_lines_not_in_applied", reasons_without_correction(orders, applied).count(), 0)
 
     # 3. Keys are unique.
     must_equal("repeated_order_line_keys", orders.count() - orders.select("order_id", "line_no").distinct().count(), 0)
