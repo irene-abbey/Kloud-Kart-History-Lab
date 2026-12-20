@@ -21,7 +21,7 @@ Three things can make a comparison wrong:
 - **Baseline:** the same hours, on the same weekday, in each of the 4 weeks before the promotion, for the same category (the whole store for Black Friday). The baseline is the average of the usable weeks.
 - **A baseline week is left out** if any of its hours is before the history starts (1 October 2024), on 12 or 13 July 2025, or inside another promotion covering the same products.
 - **Lift** = promotion ÷ average baseline week − 1, for each step of the funnel: views, cart adds, purchases, orders and revenue.
-- **Reliable** is false, with the reason written in `reliability_note`, when fewer than 2 baseline weeks are usable, or the promotion or an average baseline week has fewer than 30 orders.
+- **Reliable** is false, with the reason written in `reliability_note`, when fewer than 2 baseline weeks are usable, or the promotion or an average baseline week has fewer than 30 orders, or (since 20 December) more than half of the promotion's counted revenue was still pending when its month was exported. Revenue is delivered lines only (ADR-001), so a promotion whose lines were mostly still pending looks smaller than it was; each month was exported once, two days after it ended (finding 6).
 
 ## Alternatives considered
 
@@ -33,7 +33,7 @@ Three things can make a comparison wrong:
 ## Consequences
 
 - Every lift compares like with like, and no lift contains another promotion.
-- Costs: promotions early in the history have fewer usable weeks (the first, FS2410A, has none) and are marked unreliable however large they are. Black Fridays lose weeks to flash sales on the same Fridays (BLACKFRI25 kept 2 of 4 on dev). The 30-order threshold is a judgement, not a statistical test.
+- Costs: promotions early in the history have fewer usable weeks (the first, FS2410A, has none) and are marked unreliable however large they are. Black Fridays lose weeks to flash sales on the same Fridays (BLACKFRI25 kept 2 of 4 on dev). The 30-order threshold is a judgement, not a statistical test. The pending rule marks 11 flash sales unreliable (FS2501C, FS2503C, FS2506C, FS2509C, FS2510C, FS2512C, FS2601C, FS2602C, FS2603B, FS2603C and FS2608C), plus BLACKFRI24: 60 of 74 promotions are reliable instead of 72 (run `20261220T221932Z`). They come back once the order system re-exports those months (memo, recommendation 4).
 - **If this is wrong:** if the 4 weeks before were unusual (for example, the run-up to Christmas), lifts in late December are overstated or understated, and nothing in the table shows it. The thresholds and the number of weeks are constants at the top of `build_promo_performance.py`; changing them and rebuilding the table takes about 2 minutes (90 to 150 s measured).
 
 ## What this survives

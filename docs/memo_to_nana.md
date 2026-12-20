@@ -14,12 +14,12 @@ Checked records of two years of orders and app activity for Adwoa to use, and on
 
 ## What I found
 
-Flash sales bring in far more than they give away. In the 70 flash sales with enough history to judge, ordinary shoppers spent about 219 million cedis more than in the same hours of ordinary weeks, after discounts, against about 53 million cedis of discounts: about 4 cedis of extra takings per cedi of discount, or closer to 3 if Finance confirms the unrecorded discounts below.
+Flash sales bring in far more than they give away. In the 59 flash sales that can be judged, ordinary shoppers spent about 206 million cedis more than in the same hours of ordinary weeks, after discounts, against about 50 million cedis of discounts: about 4 cedis of extra takings per cedi of discount, or closer to 3 if Finance confirms the unrecorded discounts below.
 
 - **Every flash sale beat an ordinary week,** with at least 7.7 times the usual orders; typically 10 to 30 times, by category.
-- **Appliances gain the most:** about 30 times the usual orders; 165 million cedis extra for 37 million in discounts, over 18 sales.
-- **Phones and accessories gain the least:** about 10 times the usual orders, and the least per cedi of discount (37 million for 12 million, over 13 sales).
-- **Black Friday is the weakest for its size:** about 2.5 times an ordinary Friday's orders over a whole day.
+- **Appliances gain the most:** about 30 times the usual orders; 153 million cedis extra for 34 million in discounts, over 14 sales.
+- **Phones and accessories gain the least:** about 10 times the usual orders, and the least per cedi of discount (36 million for 11.5 million, over 11 sales).
+- **Black Friday is the weakest for its size:** about 2.4 times an ordinary Friday's orders over a whole day (2025; 2024 cannot be judged, below).
 
 **How sure I am:** confident about orders and takings, checked against every record. One wholesale customer makes a third of all sales and buys no more during sales, so it is left out of every figure above. I cannot say which promotions made a profit: the records hold no costs.
 
@@ -47,3 +47,4 @@ The Black Friday and pending figures come from the latest export of each month (
 - **Pending orders:** 45 million cedis across the promotions. The figures above count delivered orders only, so they are cautious: in November 2025, the one month sent twice, about 9 in 10 pending orders were later delivered.
 - **Whether sales only move purchases earlier:** this comparison covers the sale hours only.
 - **Two October 2024 promotions** (FS2410A and FS2410B): too little history before them to compare.
+- **11 more flash sales,** each with over half its takings still pending when its month was sent; left out of the figures above until the months are sent again.

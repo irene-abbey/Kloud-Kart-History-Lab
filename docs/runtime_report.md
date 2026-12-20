@@ -37,7 +37,8 @@ Stage times in seconds: load_reference / load_order_lines / apply_corrections / 
 - **`20261220T115022Z`, warm:** 10 / 90 / 24 / 879 / 108 / 120 / 19. **21 min 8 s.**
 - **`20261220T121130Z`, warm:** 9 / 94 / 23 / 911 / 110 / 118 / 18. **21 min 41 s.**
 - **One month, November 2025:** `20261220T123310Z` 9 / 36 / 21 / 59 / 15 / 29, **3 min 4 s**; `20261220T123612Z` 8 / 35 / 21 / 48 / 16 / 30, **2 min 53 s**; `20261220T123905Z` 8 / 34 / 22 / 58 / 16 / 29, **3 min 1 s**. Maintenance is skipped in a month run.
-- **On `5cef1b5`, the last commit timed:** full run `20261220T202019Z` 7 / 126 / 29 / 794 / 103 / 90 / 17, **19 min 41 s** (rebuild 971 s, 16 min 11 s); one month `20261220T204002Z` 8 / 44 / 37 / 57 / 17 / 24, **3 min 23 s** (rebuild 162 s, 2 min 42 s). The new checks stopped neither (`docs/evidence/final_commit_runs.txt`).
+- **On `5cef1b5`, the last commit timed as a series:** full run `20261220T202019Z` 7 / 126 / 29 / 794 / 103 / 90 / 17, **19 min 41 s** (rebuild 971 s, 16 min 11 s); one month `20261220T204002Z` 8 / 44 / 37 / 57 / 17 / 24, **3 min 23 s** (rebuild 162 s, 2 min 42 s). The new checks stopped neither (`docs/evidence/final_commit_runs.txt`).
+- **On `eafe0b8`, the submitted code (a check, not a timing series):** full run `20261220T221932Z` 7 / 102 / 29 / 891 / 114 / 100 / 21, wall clock 21 min 19 s, rebuild 1,029 s (17 min 9 s); month run `20261220T224057Z` 10 / 42 / 37 / 49 / 24 / 36, wall clock 3 min 36 s, rebuild 138 s (2 min 18 s). Both within the ranges above; the whole month run again over 3 minutes (`docs/evidence/head_runs_2026-12-20.txt`).
 
 Every run, including the two on `5cef1b5`, gave the same counts as all earlier runs: 5,089,479 order lines, 107,493,310 events, 1,884 corrections applied, 74 promotions.
 

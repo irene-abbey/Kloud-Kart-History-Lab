@@ -1,0 +1,42 @@
+Runs on commit eafe0b8 (the last review's code changes), 20 December 2026, from one container
+shell, the first straight after the containers started. Output copied from the terminal; Spark's
+INFO and WARN lines left out.
+
+$ time spark-submit run_pipeline.py --dataset history
+Run 20261220T221932Z: dataset history, all months, stages load_reference, load_order_lines, apply_corrections, load_events, reconcile, build_promo_performance, maintain_tables
+Stage load_reference succeeded in 7s: {'products': 1200, 'promotions': 74}
+Stage load_order_lines succeeded in 102s: {'raw': 5310290, 'loaded': 5089479, 'rejected': 220811, 'prices_out_of_range': 0}
+Stage apply_corrections succeeded in 29s: {'raw': 1891, 'applied': 1884, 'rejected': 7}
+Stage load_events succeeded in 891s: {'raw': 107923388, 'loaded': 107493310, 'rejected': 430078}
+Stage reconcile succeeded in 114s: {'raw_orders': 5310290, 'raw_events': 107923388, 'order_lines_plus_rejected': 5310290, 'events_plus_rejected': 107923388, 'raw_corrections': 1891, 'corrections_applied_plus_rejected': 1891, 'applied_corrections_not_in_order_lines': 0, 'corrected_lines_not_in_applied': 0, 'repeated_order_line_keys': 0, 'repeated_event_ids': 0, 'order_lines_unknown_product': 0, 'order_lines_unknown_promo_code': 0, 'promo_lines_zero_discount': 0, 'purchases_without_order': 0, 'orders_without_purchase': 0, 'reseller_order_lines': 35637}
+Stage build_promo_performance succeeded in 100s: {'promotions': 74, 'reliable': 60, 'unreliable': 14}
+Stage maintain_tables succeeded in 21s: {'files_before': 857, 'files_after': 765, 'snapshots_before': 757, 'snapshots_after': 766, 'manifest_lists_deleted': 0}
+Run 20261220T221932Z finished: every stage succeeded.
+
+real    21m19.161s
+user    74m50.371s
+sys     3m22.639s
+
+$ time spark-submit run_pipeline.py --dataset history --month 2025-11
+Run 20261220T224057Z: dataset history, month 2025-11, stages load_reference, load_order_lines, apply_corrections, load_events, reconcile, build_promo_performance, maintain_tables
+Stage load_reference succeeded in 10s: {'products': 1200, 'promotions': 74}
+Stage load_order_lines succeeded in 42s: {'raw': 441589, 'loaded': 220838, 'rejected': 220751, 'prices_out_of_range': 0}
+Stage apply_corrections succeeded in 37s: {'raw': 1891, 'applied': 1884, 'rejected': 7}
+Stage load_events succeeded in 49s: {'raw': 4670547, 'loaded': 4670547, 'rejected': 0}
+Stage reconcile succeeded in 24s: {'raw_orders': 5310290, 'raw_events': 107923388, 'order_lines_plus_rejected': 5310290, 'events_plus_rejected': 107923388, 'raw_corrections': 1891, 'corrections_applied_plus_rejected': 1891, 'applied_corrections_not_in_order_lines': 0, 'corrected_lines_not_in_applied': 0, 'repeated_order_line_keys': 0, 'repeated_event_ids': 0, 'order_lines_unknown_product': 0, 'order_lines_unknown_promo_code': 0, 'promo_lines_zero_discount': 0}
+Stage build_promo_performance succeeded in 36s: {'promotions_rebuilt': 7, 'reliable': 6, 'unreliable': 1}
+Stage maintain_tables skipped: not part of a one-month run.
+Run 20261220T224057Z finished: every stage succeeded.
+
+real    3m36.413s
+user    10m56.650s
+sys     0m42.819s
+
+Notes:
+- The counts match every earlier run (5,089,479 order lines, 1,884 corrections, 107,493,310 events,
+  430,078 rejected events, 35,637 reseller lines), so the new events check (only searches may lack
+  a product) rejected no event, and no order line was priced out of range.
+- build_promo_performance: 60 reliable instead of 72. The new pending rule marks BLACKFRI24 and
+  11 flash sales unreliable (docs/evidence/promo_summary.md, ADR-002).
+- The full run's rebuild (the first four stages) took 1,029 s (17 min 9 s); the month run's,
+  138 s (2 min 18 s). The 5B lab's containers were running, idle, on the same laptop.
